@@ -98,8 +98,12 @@ tests.
   byte-identical.
 - [x] T19. Update `std/crypto/README.md` CI table for scrypt and document
   the accepted cache-timing channel. Done when: committed.
-- [ ] T20. Phase 2 close-out: re-run T14, T16, T18 in one pass.
+- [x] T20. Phase 2 close-out: re-run T14, T16, T18 in one pass.
   Done when: all green.
+
+Phase 2 done (2026-12-26): T14 local Rel (`scrypt_salsa20_8` /
+`scrypt_blockmix_r1` `secure`/`none`), T16 CI ctgrind (35/0 fail-closed;
+ROMix cap 1886/31 only), T18 local OpenSSL 4.1.1 (12 PBKDF2 + 4 SCRYPT).
 
 ### Phase 3 — Argon2
 
