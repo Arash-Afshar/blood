@@ -1,6 +1,6 @@
 /// Differential verifier for `std.crypto` PBKDF2, scrypt, and Argon2 against the OpenSSL CLI
 /// (`openssl kdf ... PBKDF2`, `SCRYPT` with `n`/`r`/`p`, and `ARGON2I`/`ARGON2D`/`ARGON2ID`
-/// with `memcost`/`iter`; `p = 1`, omit `threads`/`lanes`).
+/// with `memcost`/`iter` at `p = 1`, plus `hexsecret`/`hexad`).
 ///
 /// This is an independent-implementation cross-check: OpenSSL and Blood are
 /// separate implementations of RFC 8018, so byte-identical output over a
@@ -102,12 +102,13 @@ priv struct ScryptCase {
 
 /// Small SCRYPT corpus. `n` is RFC 7914 `N = 2^log_n` (OpenSSL `kdfopt n`, not `N`).
 /// Vector 2 (`N=1024, r=8, p=16`) and vector 3 (`N=16384`) stay in unit tests, not here.
-priv fn scrypt_corpus() -> [ScryptCase; 4] {
+priv fn scrypt_corpus() -> [ScryptCase; 5] {
     [
         ScryptCase { log_n: 1u8, r: 1u32, p: 1u32, password: [0x70u8, 0x77u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], out_len: 1u64 },
         ScryptCase { log_n: 4u8, r: 1u32, p: 1u32, password: [], salt: [], out_len: 64u64 },
         ScryptCase { log_n: 4u8, r: 1u32, p: 1u32, password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], out_len: 32u64 },
         ScryptCase { log_n: 2u8, r: 2u32, p: 1u32, password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x4eu8, 0x61u8, 0x43u8, 0x6cu8], out_len: 32u64 },
+        ScryptCase { log_n: 2u8, r: 1u32, p: 2u32, password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], out_len: 32u64 },
     ]
 }
 
@@ -167,12 +168,14 @@ priv struct Argon2Case {
     priv iterations: u32
     priv password: [u8]
     priv salt: [u8]
+    priv secret: [u8]
+    priv ad: [u8]
     priv out_len: u64
 }
 
-/// Small Argon2 corpus at `p = 1`. OpenSSL 4.1.1 `kdfopt` names are `memcost`/`iter`
-/// (`threads > 1` fails on this host's empty thread pool).
-priv fn argon2_corpus() -> [Argon2Case; 3] {
+/// Small Argon2 corpus at `p = 1`. OpenSSL `kdfopt` names are `memcost`/`iter`
+/// (`threads > 1` needs a thread pool). `hexsecret`/`hexad` cover packed `K` and `X`.
+priv fn argon2_corpus() -> [Argon2Case; 5] {
     [
         Argon2Case {
             openssl_kdf: "ARGON2ID",
@@ -181,6 +184,8 @@ priv fn argon2_corpus() -> [Argon2Case; 3] {
             iterations: 1u32,
             password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8],
             salt: [0x73u8, 0x6fu8, 0x6du8, 0x65u8, 0x73u8, 0x61u8, 0x6cu8, 0x74u8],
+            secret: b"",
+            ad: b"",
             out_len: 32u64,
         },
         Argon2Case {
@@ -190,6 +195,8 @@ priv fn argon2_corpus() -> [Argon2Case; 3] {
             iterations: 1u32,
             password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8],
             salt: [0x73u8, 0x6fu8, 0x6du8, 0x65u8, 0x73u8, 0x61u8, 0x6cu8, 0x74u8],
+            secret: b"",
+            ad: b"",
             out_len: 16u64,
         },
         Argon2Case {
@@ -199,7 +206,31 @@ priv fn argon2_corpus() -> [Argon2Case; 3] {
             iterations: 1u32,
             password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8],
             salt: [0x73u8, 0x6fu8, 0x6du8, 0x65u8, 0x73u8, 0x61u8, 0x6cu8, 0x74u8],
+            secret: b"",
+            ad: b"",
             out_len: 16u64,
+        },
+        Argon2Case {
+            openssl_kdf: "ARGON2ID",
+            variant: std.crypto.Argon2Variant.Argon2id,
+            mem_kib: 8u32,
+            iterations: 2u32,
+            password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8],
+            salt: [0x73u8, 0x6fu8, 0x6du8, 0x65u8, 0x73u8, 0x61u8, 0x6cu8, 0x74u8],
+            secret: [0x70u8, 0x65u8, 0x70u8, 0x70u8, 0x65u8, 0x72u8],
+            ad: b"",
+            out_len: 32u64,
+        },
+        Argon2Case {
+            openssl_kdf: "ARGON2ID",
+            variant: std.crypto.Argon2Variant.Argon2id,
+            mem_kib: 8u32,
+            iterations: 1u32,
+            password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8],
+            salt: [0x73u8, 0x6fu8, 0x6du8, 0x65u8, 0x73u8, 0x61u8, 0x6cu8, 0x74u8],
+            secret: b"",
+            ad: [0x04u8, 0x04u8, 0x04u8, 0x04u8, 0x04u8, 0x04u8, 0x04u8, 0x04u8, 0x04u8, 0x04u8, 0x04u8, 0x04u8],
+            out_len: 32u64,
         },
     ]
 }
@@ -213,6 +244,14 @@ priv fn openssl_argon2(case: Argon2Case) -> std.bytes.Bytes needs { std.sys.Proc
     std.sys.arg(mut cmd, "hexpass:${std.enc.hex_str(case.password)}")
     std.sys.arg(mut cmd, "-kdfopt")
     std.sys.arg(mut cmd, "hexsalt:${std.enc.hex_str(case.salt)}")
+    if case.secret.len() > 0 {
+        std.sys.arg(mut cmd, "-kdfopt")
+        std.sys.arg(mut cmd, "hexsecret:${std.enc.hex_str(case.secret)}")
+    }
+    if case.ad.len() > 0 {
+        std.sys.arg(mut cmd, "-kdfopt")
+        std.sys.arg(mut cmd, "hexad:${std.enc.hex_str(case.ad)}")
+    }
     std.sys.arg(mut cmd, "-kdfopt")
     std.sys.arg(mut cmd, "memcost:${case.mem_kib}")
     std.sys.arg(mut cmd, "-kdfopt")
@@ -409,7 +448,7 @@ pub fn main() -> u8 {
                     parallelism: 1u32,
                     variant: acase.variant,
                 }
-                std.crypto.argon2_into(acase.password, acase.salt, b"", b"", params, mut buf[0..acase.out_len])?
+                std.crypto.argon2_into(acase.password, acase.salt, acase.secret, acase.ad, params, mut buf[0..acase.out_len])?
                 true
             } catch {
                 std.crypto.Argon2Error.InvalidParallelism | std.crypto.Argon2Error.InvalidIterations | std.crypto.Argon2Error.MemoryTooSmall | std.crypto.Argon2Error.PasswordTooLong | std.crypto.Argon2Error.SaltTooShort | std.crypto.Argon2Error.SaltTooLong | std.crypto.Argon2Error.SecretTooLong | std.crypto.Argon2Error.AssociatedDataTooLong | std.crypto.Argon2Error.TagTooShort | std.crypto.Argon2Error.TagTooLong => false,

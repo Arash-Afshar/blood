@@ -1092,9 +1092,11 @@ pub fn main() -> () {
     assert ct_pbkdf2_sha1_long_c2(pbkdf2_long[0..80], b[0..8], mut pbkdf2_out[0..20]) == 1u64
     assert ct_pbkdf2_sha256_c1(a[0..8], b[0..8], mut pbkdf2_out[0..32]) == 1u64
     assert ct_pbkdf2_sha256_c3_64(a[0..8], b[0..8], mut pbkdf2_out[0..64]) == 1u64
+    assert ct_pbkdf2_sha256_key32_c2(a, b[0..8], mut pbkdf2_out[0..32]) == 1u64
     assert ct_pbkdf2_sha256_long_c2(pbkdf2_long[0..80], b[0..8], mut pbkdf2_out[0..32]) == 1u64
     assert ct_pbkdf2_sha512_c1(a[0..8], b[0..8], mut pbkdf2_out[0..64]) == 1u64
     assert ct_pbkdf2_sha512_c3_128(a[0..8], b[0..8], mut pbkdf2_out[0..128]) == 1u64
+    assert ct_pbkdf2_sha512_key64_c2(pbkdf2_long[0..64], b[0..8], mut pbkdf2_out[0..64]) == 1u64
     assert ct_pbkdf2_sha512_long_c2(pbkdf2_long[0..140], b[0..8], mut pbkdf2_out[0..64]) == 1u64
 
     let salsa_blk: [u8; 64] = [0u8; 64]
@@ -1114,6 +1116,11 @@ pub fn main() -> () {
     assert ct_argon2_h0(a[0..8], b[0..8], mut a2_h0) == 1u64
     let a2_packed: [u8; 16] = [0u8; 16]
     assert ct_argon2_h0_k(a2_packed, b[0..8], mut a2_h0) == 1u64
+    assert ct_argon2_h0_ad(a2_packed, b[0..8], mut a2_h0) == 1u64
+    let a2_mod: [u8; 8] = [5u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]
+    let a2_mod_out: [u8; 8] = [0u8; 8]
+    assert ct_argon2_mod_u64(a2_mod, mut a2_mod_out) == 1u64
+    assert a2_mod_out[0] == 1u8
     let a2_hp: [u8; 32] = [0u8; 32]
     assert ct_argon2_h_prime(a2_g, mut a2_hp) == 1u64
     let a2_hp96: [u8; 96] = [0u8; 96]

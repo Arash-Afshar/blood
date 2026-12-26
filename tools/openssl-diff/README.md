@@ -7,8 +7,8 @@ Standalone Blood verifier that shells out to `openssl kdf` and byte-compares the
 `std.crypto` PBKDF2 (`pbkdf2_hmac_sha{1,256,512}_into`), scrypt (`scrypt_into`), and Argon2
 (`argon2_into`) over a fixed corpus. Passwords and salts are passed as `hexpass`/`hexsalt` so
 empty inputs and embedded NULs stay byte-accurate. scrypt uses OpenSSL `kdfopt` names `n`
-(RFC 7914 `N`, not `log_n`), `r`, and `p`. Argon2 uses `memcost` (KiB) and `iter` on
-`ARGON2I`/`ARGON2D`/`ARGON2ID` at `p = 1` (omit `threads`/`lanes`). It sits outside the root
+(RFC 7914 `N`, not `log_n`), `r`, and `p` (including `p = 2`). Argon2 uses `memcost` (KiB) and `iter` on
+`ARGON2I`/`ARGON2D`/`ARGON2ID` at `p = 1` (omit `threads`/`lanes`), plus `hexsecret`/`hexad`. It sits outside the root
 bootstrap workspace (`Workspace { members: ["."] }`).
 
 A mismatch is a bug to fix in `std.crypto`, never a case to delete. The RFC vectors in

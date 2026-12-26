@@ -144,6 +144,14 @@ test "argon2 G, H0, and H' kernels match RFC 9106 encoding" {
     let want_hp: [u8; 32] = [0u8; 32]
     assert (try blake2b_into(c_buf, mut want_hp)) is .Ok(())
     assert std.bytes.eq(hp, want_hp)
+
+    let num5: [u8; 8] = [5u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]
+    let rem: [u8; 8] = [0u8; 8]
+    argon2_mod_u64_into(num5, 2u64, mut rem)
+    assert rem[0] == 1u8
+    for i in 1u64..8u64 {
+        assert rem[i] == 0u8
+    }
 }
 
 test "argon2 handles minimum memory across all variants and empty password" {

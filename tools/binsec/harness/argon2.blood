@@ -63,3 +63,25 @@ pub fn ct_argon2_h0_k(packed: [u8], salt: [u8], mut out: [u8]) -> u64 {
     std.crypto.argon2_h0_into(packed[0..8], salt, packed[8..16], b"", params, 32u32, mut out)
     1u64
 }
+
+/// RFC 9106 §3.2 `H_0` with packed secret associated data `X`: 16-byte secret (`password || X`), 8-byte public salt.
+@export("ct_argon2_h0_ad")
+pub fn ct_argon2_h0_ad(packed: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert packed.len == 16u64 && salt.len == 8u64 && out.len == 64u64
+    let params: std.crypto.Argon2Params = std.crypto.Argon2Params {
+        mem_kib: 8u32,
+        iterations: 1u32,
+        parallelism: 1u32,
+        variant: std.crypto.Argon2Variant.Argon2i,
+    }
+    std.crypto.argon2_h0_into(packed[0..8], salt, b"", packed[8..16], params, 32u32, mut out)
+    1u64
+}
+
+/// Branchless `j2 mod p` for secret `j2` (8-byte LE) and public `p = 2`.
+@export("ct_argon2_mod_u64")
+pub fn ct_argon2_mod_u64(num_le: [u8], mut out: [u8]) -> u64 {
+    assert num_le.len == 8u64 && out.len == 8u64
+    std.crypto.argon2_mod_u64_into(num_le, 2u64, mut out)
+    1u64
+}

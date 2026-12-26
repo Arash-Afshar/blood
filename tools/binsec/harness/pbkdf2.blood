@@ -41,6 +41,13 @@ pub fn ct_pbkdf2_sha256_c3_64(password: [u8], salt: [u8], mut out: [u8]) -> u64 
     match (try std.crypto.pbkdf2_hmac_sha256_into(password, salt, 3u32, mut out)) { .Ok(_) => 1u64, .Err(_) => 0u64 }
 }
 
+/// PBKDF2-HMAC-SHA256: 32-byte secret password (HMAC exact-digest SIMD path), public salt, `c = 2`, 32B output.
+@export("ct_pbkdf2_sha256_key32_c2")
+pub fn ct_pbkdf2_sha256_key32_c2(password: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert password.len == 32u64 && salt.len == 8u64 && out.len == 32u64
+    match (try std.crypto.pbkdf2_hmac_sha256_into(password, salt, 2u32, mut out)) { .Ok(_) => 1u64, .Err(_) => 0u64 }
+}
+
 /// PBKDF2-HMAC-SHA256: long secret password (> 64B block size, pre-hash path), public salt, `c = 2`, 32B output.
 @export("ct_pbkdf2_sha256_long_c2")
 pub fn ct_pbkdf2_sha256_long_c2(password: [u8], salt: [u8], mut out: [u8]) -> u64 {
@@ -60,6 +67,13 @@ pub fn ct_pbkdf2_sha512_c1(password: [u8], salt: [u8], mut out: [u8]) -> u64 {
 pub fn ct_pbkdf2_sha512_c3_128(password: [u8], salt: [u8], mut out: [u8]) -> u64 {
     assert password.len == 8u64 && salt.len == 8u64 && out.len == 128u64
     match (try std.crypto.pbkdf2_hmac_sha512_into(password, salt, 3u32, mut out)) { .Ok(_) => 1u64, .Err(_) => 0u64 }
+}
+
+/// PBKDF2-HMAC-SHA512: 64-byte secret password (HMAC exact-digest SIMD path), public salt, `c = 2`, 64B output.
+@export("ct_pbkdf2_sha512_key64_c2")
+pub fn ct_pbkdf2_sha512_key64_c2(password: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert password.len == 64u64 && salt.len == 8u64 && out.len == 64u64
+    match (try std.crypto.pbkdf2_hmac_sha512_into(password, salt, 2u32, mut out)) { .Ok(_) => 1u64, .Err(_) => 0u64 }
 }
 
 /// PBKDF2-HMAC-SHA512: long secret password (> 128B block size, pre-hash path), public salt, `c = 2`, 64B output.

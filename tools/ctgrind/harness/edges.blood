@@ -253,6 +253,12 @@ priv fn check_pbkdf2() needs { CtgrindSys, std.sys.Stdio } {
         CtgrindSys.unpoison(mut out_s[0..32])
         if !std.bytes.eq(out_s[0..32], out_p[0..32]) { ok = false }
     }
+    if !((try std.crypto.pbkdf2_hmac_sha256_into(pw_sec[0..32], salt_pub[0..8], 2u32, mut out_s[0..32])) is .Ok(_))
+        || !((try std.crypto.pbkdf2_hmac_sha256_into(pw_pub[0..32], salt_pub[0..8], 2u32, mut out_p[0..32])) is .Ok(_)) { ok = false }
+    else {
+        CtgrindSys.unpoison(mut out_s[0..32])
+        if !std.bytes.eq(out_s[0..32], out_p[0..32]) { ok = false }
+    }
 
     // SHA-512: c in {1, 2, 3, 100}, single-block (64) and multi-block (128) outputs.
     for c in [1u32, 2u32, 3u32, 100u32] {
@@ -278,6 +284,12 @@ priv fn check_pbkdf2() needs { CtgrindSys, std.sys.Stdio } {
     }
     if !((try std.crypto.pbkdf2_hmac_sha512_into(pw_sec[0..140], salt_pub[0..8], 2u32, mut out_s[0..64])) is .Ok(_))
         || !((try std.crypto.pbkdf2_hmac_sha512_into(pw_pub[0..140], salt_pub[0..8], 2u32, mut out_p[0..64])) is .Ok(_)) { ok = false }
+    else {
+        CtgrindSys.unpoison(mut out_s[0..64])
+        if !std.bytes.eq(out_s[0..64], out_p[0..64]) { ok = false }
+    }
+    if !((try std.crypto.pbkdf2_hmac_sha512_into(pw_sec[0..64], salt_pub[0..8], 2u32, mut out_s[0..64])) is .Ok(_))
+        || !((try std.crypto.pbkdf2_hmac_sha512_into(pw_pub[0..64], salt_pub[0..8], 2u32, mut out_p[0..64])) is .Ok(_)) { ok = false }
     else {
         CtgrindSys.unpoison(mut out_s[0..64])
         if !std.bytes.eq(out_s[0..64], out_p[0..64]) { ok = false }
@@ -365,6 +377,18 @@ priv fn check_argon2i() needs { CtgrindSys, std.sys.Stdio } {
     CtgrindSys.unpoison(mut out_s[0..16])
     assert std.bytes.eq(out_s[0..16], out_p[0..16])
     assert std.enc.hex_str(out_s[0..16]) == "2d5a67a57f919c09ee911ef42d05e1eb"
+
+    let out96_s: [u8; 96] = [0u8; 96]
+    let out96_p: [u8; 96] = [0u8; 96]
+    if !((try std.crypto.argon2_into(pw_sec, salt, b"", b"", params, mut out96_s)) is .Ok(_))
+        || !((try std.crypto.argon2_into(pw_pub, salt, b"", b"", params, mut out96_p)) is .Ok(_))
+    {
+        assert false
+        return
+    }
+    CtgrindSys.unpoison(mut out96_s)
+    assert std.bytes.eq(out96_s, out96_p)
+    assert std.enc.hex_str(out96_s) == "bc6171b9335c4f17fcca090bbbbccaef8e53b648ef45717fc574360b90fd174c8e35e745a8283348643f0707937324f2d2ee9146a024f960e00f7ff428feee5f7979906fd494694eb5db638717a0287ee077de26263150017034e217138da1e5"
     say("ok argon2i\n")
 }
 
@@ -427,6 +451,24 @@ priv fn audit_scrypt_romix() -> u8 needs { CtgrindSys, std.sys.Stdio } {
         return 1
     }
     assert std.bytes.eq(out_r2, out_pub)
+
+    let pw_p2: [u8; 8] = [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8]
+    let pw_p2_pub = pw_p2
+    CtgrindSys.poison(mut pw_p2)
+    let .Ok(p_p2) = try std.crypto.ScryptParams.new(2u8, 1u32, 2u32) else {
+        assert false
+        return 1
+    }
+    let out_p2: [u8; 32] = [0u8; 32]
+    let out_p2_pub: [u8; 32] = [0u8; 32]
+    if !((try std.crypto.scrypt_into(pw_p2, salt_pub, p_p2, mut out_p2)) is .Ok(_))
+        || !((try std.crypto.scrypt_into(pw_p2_pub, salt_pub, p_p2, mut out_p2_pub)) is .Ok(_))
+    {
+        assert false
+        return 1
+    }
+    CtgrindSys.unpoison(mut out_p2)
+    assert std.bytes.eq(out_p2, out_p2_pub)
 
     say("ctgrind: known scrypt-romix done\n")
     0

@@ -604,6 +604,16 @@ pub fn argon2_h_prime_into(block: [u8], mut out: [u8])
     a2_h_prime_final(c_buf, mut v_prev, mut v_cur, mut out)
 }
 
+/// Branchless `num mod den` (`den >= 1`) for a secret `num` and public `den`.
+///
+/// Writes the little-endian remainder into `out`. Used as a BINSEC/Rel kernel (`tools/binsec`).
+/// Valgrind flags `ct_select`/`cmov` here; that is not an accepted `--known-argon2-fill` leak.
+pub fn argon2_mod_u64_into(num_le: [u8], den: u64, mut out: [u8])
+    requires num_le.len == 8 && out.len == 8 && den >= 1 {
+    let num: u64 = std.bytes.load_u64_le(num_le, 0)
+    std.bytes.store_u64_le_slice(mut out, 0, a2_mod_u64(num, den))
+}
+
 /// Maps `j1` (low 32 bits of the pseudorandom value) into a reference column index in
 /// `0..lane_len` for the current `(pass, slice, index, lane)` position (RFC 9106 §3.4.2).
 /// `pass`/`slice`/`index`/`segment_len`/`lane_len`/`lane` are public. `j1` and `ref_lane`

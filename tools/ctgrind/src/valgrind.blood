@@ -125,7 +125,7 @@ priv const KNOWN_LEAKS: [KnownLeakSpec; 6] = [
         marker: "ctgrind: known argon2-fill done",
         max_errors: 1300,
         max_contexts: 56,
-        location: "std/crypto/argon2.blood (a2_index_alpha 622..=645; a2_row_pass4 487..=505; a2_compress_mem 537..=544; a2_run_with_mem 741..=756; not requires on ref_off)",
+        location: "std/crypto/argon2.blood (a2_index_alpha 632..=655; a2_row_pass4 487..=505; a2_compress_mem 537..=544; a2_run_with_mem 751..=766; not requires on ref_off)",
         root_cause: "RFC 9106 Argon2d and Argon2id (after pass 0 slices 0–1) index mem[ref] from previous block data; accepted cache-timing channel. Valgrind CF on ct_select/cmov and on the secret slice/address. Argon2i is fail-closed with no cap. Any leak in G, H0, H', BLAKE2b, a2_mod_u64, requires on ref_off, or G helpers is a bug, not a cap.",
     },
 ]
@@ -692,8 +692,8 @@ priv fn match_known_rule(id: KnownSuiteId, headline: str, at_frame: str, by: [st
 }
 
 /// Inclusive `argon2.blood` lines of RFC 9106 `j1`→column mapping inside `a2_index_alpha`.
-priv const ARGON2_INDEX_ALPHA_LINE_LO: u64 = 622
-priv const ARGON2_INDEX_ALPHA_LINE_HI: u64 = 645
+priv const ARGON2_INDEX_ALPHA_LINE_LO: u64 = 632
+priv const ARGON2_INDEX_ALPHA_LINE_HI: u64 = 655
 /// Inclusive `argon2.blood` lines of the secret `rb` SIMD load inside inlined `a2_row_pass4`.
 priv const ARGON2_ROW_PASS4_LINE_LO: u64 = 487
 priv const ARGON2_ROW_PASS4_LINE_HI: u64 = 505
@@ -702,8 +702,8 @@ priv const ARGON2_ROW_PASS4_LINE_HI: u64 = 505
 priv const ARGON2_COMPRESS_MEM_LINE_LO: u64 = 537
 priv const ARGON2_COMPRESS_MEM_LINE_HI: u64 = 544
 /// Inclusive `argon2.blood` lines of `j1`/`j2` through the `a2_compress_mem` call in `a2_run_with_mem`.
-priv const ARGON2_RUN_INDEX_LINE_LO: u64 = 741
-priv const ARGON2_RUN_INDEX_LINE_HI: u64 = 756
+priv const ARGON2_RUN_INDEX_LINE_LO: u64 = 751
+priv const ARGON2_RUN_INDEX_LINE_HI: u64 = 766
 
 priv fn std_frame_line(frame: str, sym: str, want_file: str) -> Option<u64> {
     if !frame_is_std(frame, sym, want_file) { return .None }
