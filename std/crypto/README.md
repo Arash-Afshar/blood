@@ -48,9 +48,9 @@ unaudited too.
 - **Argon2** (`argon2`, `argon2_into`, `argon2id`, `argon2id_into`) is in BINSEC/Rel for
   compression `G`, seed `H_0`, and `H'` (`secure`/`none`). `ctgrind` runs Argon2i fail-closed
   at minimum params (`mem_kib = 8·p`, `t = 1`, `p = 1`). Argon2d and Argon2id are a known-leak
-  (`--known-argon2-fill`): RFC 9106 data-dependent `fill_memory` indexing (Argon2id after the
-  first two slices of pass 0) is an accepted cache-timing channel. Any leak outside that
-  indexing is a bug to fix. OpenSSL `kdf` `ARGON2I`/`ARGON2D`/`ARGON2ID` uses `memcost`/`iter`
+  (`--known-argon2-fill`, CI 150 errors / 16 contexts): RFC 9106 data-dependent `fill_memory`
+  indexing (Argon2id after the first two slices of pass 0) is an accepted cache-timing
+  channel. Any leak outside that indexing is a bug to fix. OpenSSL `kdf` `ARGON2I`/`ARGON2D`/`ARGON2ID` uses `memcost`/`iter`
   at `p = 1` (omit `threads`/`lanes`; `threads > 1` needs a thread pool). RFC 9106 unit tests
   remain the arbiter. Full `argon2_into` is not a BINSEC target.
 - **Erasing secrets** has limits. Runtime traps skip `defer`, so a wipe in a `defer` does not run

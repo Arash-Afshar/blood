@@ -1229,6 +1229,9 @@ test "scrypt-romix cap admits only scrypt_romix V-index frames" {
 test "argon2-fill cap admits only fill_memory indexing frames" {
     let spec = KNOWN_LEAKS[5]
     let s1 = VgSummary { errors: 1, contexts: 1, supp_errors: 0, supp_contexts: 0 }
+    let at_cap = VgSummary { errors: 150, contexts: 16, supp_errors: 0, supp_contexts: 0 }
+    let over_err = VgSummary { errors: 151, contexts: 16, supp_errors: 0, supp_contexts: 0 }
+    let over_ctx = VgSummary { errors: 150, contexts: 17, supp_errors: 0, supp_contexts: 0 }
     let run = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:714)\n==7==    by 0x200: blood$$std.crypto.a2_core$$0123456789abcdef0123456789abcdef (argon2.blood:759)\n"
     let idx = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.a2_index_alpha$$0123456789abcdef0123456789abcdef (argon2.blood:513)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:704)\n"
     let inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:714)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:650)\n"
@@ -1241,4 +1244,11 @@ test "argon2-fill cap admits only fill_memory indexing frames" {
     assert validate_known_leak_log(spec, inlined_into, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, g, s1, TEST_ANCHORS).len() > 0
     assert validate_known_leak_log(spec, blake, s1, TEST_ANCHORS).len() > 0
+    let many = ""
+    for _ in 0u64..16u64 {
+        many = "$many$run"
+    }
+    assert validate_known_leak_log(spec, many, at_cap, TEST_ANCHORS) == ""
+    assert validate_known_leak_log(spec, many, over_err, TEST_ANCHORS).contains("exceeded baseline")
+    assert validate_known_leak_log(spec, many, over_ctx, TEST_ANCHORS).contains("exceeded baseline")
 }

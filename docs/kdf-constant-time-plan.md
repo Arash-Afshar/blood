@@ -136,8 +136,10 @@ ROMix cap 1886/31 only), T18 local OpenSSL 4.1.1 (12 PBKDF2 + 4 SCRYPT).
   `--known-argon2-fill` (`mem_kib=8`, `t=1`, `p=1` Argon2d and Argon2id);
   cap admits `a2_run_with_mem` / `a2_index_alpha` / compress frames, not
   `argon2_g_into` or BLAKE2b.
-- [ ] T27. Run ctgrind Argon2d/Argon2id suites. Done when: passes;
-  only the `fill_memory` cap is tracked.
+- [x] T27. Run ctgrind Argon2d/Argon2id suites. Done when: passes;
+  only the `fill_memory` cap is tracked. CI `crypto-ctgrind.yml`
+  (`ubuntu-24.04`, `fe94bec10`): `--known-argon2-fill` 150 errors / 16
+  contexts (pinned); fail-closed 35/0.
 - [x] T28. Add Argon2 to `tools/openssl-diff` using the T21 result, or
   fall back to RFC 9106 vectors only and record the gap. Done when:
   committed. Three `p = 1` cases (`ARGON2ID`/`ARGON2I`/`ARGON2D`) with
