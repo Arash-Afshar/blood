@@ -1,0 +1,68 @@
+name: Crypto OpenSSL KDF differential
+
+on:
+  push:
+    branches:
+      - dev
+    paths:
+      - 'std/crypto/**'
+      - 'tools/openssl-diff/**'
+      - '.github/workflows/crypto-openssl-diff.yml'
+      - '.github/release/seed.json'
+      - '.github/release/seed.sh'
+      - '.github/release/lib.sh'
+  pull_request:
+    paths:
+      - 'std/crypto/**'
+      - 'tools/openssl-diff/**'
+      - '.github/workflows/crypto-openssl-diff.yml'
+      - '.github/release/seed.json'
+      - '.github/release/seed.sh'
+      - '.github/release/lib.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crypto-openssl-diff-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  openssl-diff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Install toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if ! command -v clang >/dev/null 2>&1 || ! command -v ld.lld >/dev/null 2>&1 || ! command -v openssl >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -yqq --no-install-recommends clang lld openssl
+          fi
+          bash .github/release/seed.sh linux-x86_64
+      - name: Build and run openssl-diff
+        run: |
+          set -eu
+          command -v openssl
+          openssl version
+          WORK="$RUNNER_TEMP/openssl-diff-ws"
+          rm -rf "$WORK"
+          mkdir -p "$WORK/tools"
+          cp -R std "$WORK/std"
+          cp -R tools/openssl-diff "$WORK/tools/openssl-diff"
+          printf 'Workspace { members: ["std", "tools/openssl-diff"] }\n' > "$WORK/workspace.blood"
+          (
+            cd "$WORK"
+            export BLOOD_STD_STORE=0
+            export BLOOD_OBJ_CACHE=0
+            blood load --stage-only --db .db .
+            blood build --db .db openssl_diff.main -o openssl-diff
+            ./openssl-diff
+          )

@@ -42,14 +42,14 @@ forces the staged `std/` instead of the sealed std-store.
 
 ## Skip behaviour
 
-The binary exits 0 with `openssl-diff: skipped (openssl kdf not available)` when:
+The binary exits 0 with `openssl-diff: skipped (openssl kdf not available)` only when the
+initial PBKDF2 probe fails (`openssl` missing, or no `kdf` / PBKDF2 support). After that
+probe succeeds, a mid-run `openssl kdf` I/O error is a FAIL (exit 1), not a skip.
+SCRYPT and ARGON2 still skip their sections when that algorithm is missing from OpenSSL.
 
-- `openssl` is not on `PATH`, or
-- the installed OpenSSL has no `kdf` command, or
-- `openssl kdf ... PBKDF2` fails on a corpus case.
-
-CI machines without OpenSSL stay green. Where OpenSSL is present and `kdf` works, a mismatch
-prints Blood vs OpenSSL hex and exits 1.
+Where OpenSSL is present and `kdf` works, a mismatch prints Blood vs OpenSSL hex and exits 1.
 
 Success prints `openssl-diff: PASS (N PBKDF2 + M SCRYPT + K ARGON2 cases match OpenSSL)`
 (with `SCRYPT skipped` / `ARGON2 skipped` when that `openssl kdf` algorithm is missing).
+The PBKDF2 corpus includes empty password/salt, an embedded NUL, and 64- and 65-byte
+passwords (SHA-256 block boundary) in addition to the RFC-shaped `"password"`/`"salt"` cases.

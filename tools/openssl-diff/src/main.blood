@@ -294,8 +294,54 @@ pub fn main() -> u8 {
             openssl_pbkdf2(case)?
         } catch {
             std.sys.IoError { .. } => {
-                std.sys.Stdio.write_out("openssl-diff: skipped (openssl kdf not available)\n") ?? ()
-                return 0
+                std.sys.Stdio.write_out("openssl-diff: FAIL openssl kdf ${case.digest} c=${case.c} out_len=${case.out_len}\n") ?? ()
+                return 1
+            }
+            std.Malformed { .. } => {
+                std.sys.Stdio.write_out("openssl-diff: FAIL unparseable openssl output for ${case.digest}\n") ?? ()
+                return 1
+            }
+        }
+        if ref_bytes.len() != case.out_len || !std.bytes.eq(ref_bytes.view_of(), buf[0..case.out_len]) {
+            std.sys.Stdio.write_out("openssl-diff: MISMATCH ${case.digest} c=${case.c} out_len=${case.out_len}\n") ?? ()
+            std.sys.Stdio.write_out("  blood:   ${std.enc.hex_str(buf[0..case.out_len])}\n") ?? ()
+            std.sys.Stdio.write_out("  openssl: ${std.enc.hex_str(ref_bytes.view_of())}\n") ?? ()
+            return 1
+        }
+        checked = checked + 1
+    }
+    let empty: [u8; 0] = []
+    let nul_pw: [u8; 3] = [0x70u8, 0x00u8, 0x77u8]
+    let pw64: [u8; 64] = [0u8; 64]
+    for i in 0u64..64u64 { pw64[i] = (i + 1u64).to_u8() }
+    let pw65: [u8; 65] = [0u8; 65]
+    for i in 0u64..65u64 { pw65[i] = (i + 1u64).to_u8() }
+    let salt8: [u8; 4] = [0x73u8, 0x61u8, 0x6cu8, 0x74u8]
+    let extras: [Case; 5] = [
+        Case { digest: "SHA256", password: empty[0..0], salt: salt8[0..4], c: 1u32, out_len: 32u64 },
+        Case { digest: "SHA256", password: salt8[0..4], salt: empty[0..0], c: 1u32, out_len: 32u64 },
+        Case { digest: "SHA256", password: nul_pw[0..3], salt: salt8[0..4], c: 1u32, out_len: 32u64 },
+        Case { digest: "SHA256", password: pw64[0..64], salt: salt8[0..4], c: 1u32, out_len: 32u64 },
+        Case { digest: "SHA256", password: pw65[0..65], salt: salt8[0..4], c: 1u32, out_len: 32u64 },
+    ]
+    for case in extras {
+        let buf: [u8; 128] = [0u8; 128]
+        let blood_ok = try {
+            blood_pbkdf2(case, mut buf[0..case.out_len])?
+            true
+        } catch {
+            std.crypto.Pbkdf2Error.InvalidIterations | std.crypto.Pbkdf2Error.EmptyOutput | std.crypto.Pbkdf2Error.OutputTooLong => false,
+        }
+        if !blood_ok {
+            std.sys.Stdio.write_out("openssl-diff: FAIL Blood PBKDF2 ${case.digest} c=${case.c} out_len=${case.out_len}\n") ?? ()
+            return 1
+        }
+        let ref_bytes = try {
+            openssl_pbkdf2(case)?
+        } catch {
+            std.sys.IoError { .. } => {
+                std.sys.Stdio.write_out("openssl-diff: FAIL openssl kdf ${case.digest} c=${case.c} out_len=${case.out_len}\n") ?? ()
+                return 1
             }
             std.Malformed { .. } => {
                 std.sys.Stdio.write_out("openssl-diff: FAIL unparseable openssl output for ${case.digest}\n") ?? ()
@@ -330,8 +376,8 @@ pub fn main() -> u8 {
                 openssl_scrypt(scase)?
             } catch {
                 std.sys.IoError { .. } => {
-                    std.sys.Stdio.write_out("openssl-diff: skipped (openssl kdf SCRYPT not available)\n") ?? ()
-                    return 0
+                    std.sys.Stdio.write_out("openssl-diff: FAIL openssl kdf SCRYPT log_n=${scase.log_n} r=${scase.r} p=${scase.p}\n") ?? ()
+                    return 1
                 }
                 std.Malformed { .. } => {
                     std.sys.Stdio.write_out("openssl-diff: FAIL unparseable openssl SCRYPT output\n") ?? ()
@@ -373,8 +419,8 @@ pub fn main() -> u8 {
                 openssl_argon2(acase)?
             } catch {
                 std.sys.IoError { .. } => {
-                    std.sys.Stdio.write_out("openssl-diff: skipped (openssl kdf ARGON2 not available)\n") ?? ()
-                    return 0
+                    std.sys.Stdio.write_out("openssl-diff: FAIL openssl kdf ${acase.openssl_kdf} memcost=${acase.mem_kib} iter=${acase.iterations}\n") ?? ()
+                    return 1
                 }
                 std.Malformed { .. } => {
                     std.sys.Stdio.write_out("openssl-diff: FAIL unparseable openssl ARGON2 output\n") ?? ()
