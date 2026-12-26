@@ -29,6 +29,23 @@ pub const STD_BOX_ORIGIN: NominalOrigin = NominalOrigin { a: 0x51d3c8f6141f8595,
 /// hashes but this same origin (bytes f6ec1a31ba75f009758062209f360f1c, little-endian words).
 pub const STD_EQ_ORIGIN: NominalOrigin = NominalOrigin { a: 0x09f075ba311aecf6, b: 0x1c0f369f20628075 }
 
+/// Operator-trait origins: what `+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`, `>>`, unary
+/// `-`/`~`/`!` dispatch to when the operands are not built-in numbers. Minted from `std` and
+/// the trait name like std.Eq's, and pinned in `compiler/ir/origins_tests.blood`.
+pub const STD_ADD_ORIGIN: NominalOrigin = NominalOrigin { a: 0x735e17193ad77c52, b: 0x17b9e23b2d9b2866 }
+pub const STD_SUB_ORIGIN: NominalOrigin = NominalOrigin { a: 0x42d55fb252332ada, b: 0x4343eab09ef00775 }
+pub const STD_MUL_ORIGIN: NominalOrigin = NominalOrigin { a: 0x5c4d37bbab6be587, b: 0xf3d9bf02f00afbfb }
+pub const STD_DIV_ORIGIN: NominalOrigin = NominalOrigin { a: 0xdf05e99d999bca13, b: 0xa85cb7ba4190a388 }
+pub const STD_REM_ORIGIN: NominalOrigin = NominalOrigin { a: 0x4de2818c71435bb8, b: 0xff7206ea76d0f076 }
+pub const STD_BITAND_ORIGIN: NominalOrigin = NominalOrigin { a: 0x1a8552b1c29cae96, b: 0xdb056d876eadd897 }
+pub const STD_BITOR_ORIGIN: NominalOrigin = NominalOrigin { a: 0xc2d896f4b295af61, b: 0x60f99cc496abb58c }
+pub const STD_BITXOR_ORIGIN: NominalOrigin = NominalOrigin { a: 0x29f125dd97c743ce, b: 0xeb6da50487486a0e }
+pub const STD_SHL_ORIGIN: NominalOrigin = NominalOrigin { a: 0xc6b0383f10e73364, b: 0xd2c7a85f7a7eddbe }
+pub const STD_SHR_ORIGIN: NominalOrigin = NominalOrigin { a: 0x73cdb7347e6127ad, b: 0x9f3e34d342adad44 }
+pub const STD_NEG_ORIGIN: NominalOrigin = NominalOrigin { a: 0xb55053c8d24b9d56, b: 0x218afa774fb0a5af }
+pub const STD_BITNOT_ORIGIN: NominalOrigin = NominalOrigin { a: 0x9c5cbdc0f289c70c, b: 0x8bda7af6a5c51acc }
+pub const STD_NOT_ORIGIN: NominalOrigin = NominalOrigin { a: 0x8ed80a673609e94c, b: 0x2f1abc2ded9151e2 }
+
 /// std.Iter's nominal origin: what a `for` over a cursor value steps with `next` (check's
 /// for loop and its candidate env key on it), minted from `std` and `Iter` like std.Eq's.
 pub const STD_ITER_ORIGIN: NominalOrigin = NominalOrigin { a: 0x9ef8962763485d8d, b: 0x58fc904de59a13ca }
