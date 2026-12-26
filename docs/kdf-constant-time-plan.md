@@ -40,13 +40,11 @@ passing yet.
 - [x] T2. Commit ctgrind PBKDF2 harness only (`tools/ctgrind/harness/edges.blood`,
   `tools/ctgrind/harness/main.blood`, `tools/ctgrind/src/main.blood`).
   Done when: committed; no gate run required yet.
-- [ ] T3. Run ctgrind PBKDF2 suite; fix failures in `std/crypto/` or the
+- [x] T3. Run ctgrind PBKDF2 suite; fix failures in `std/crypto/` or the
   harness. Done when: ctgrind passes with 0 Memcheck errors (34 suites).
-  Local Valgrind is blocked (2026-12-26): missing `ld.so` debuginfo
-  (`memcmp` redirection); debuginfod.archlinux.org returns 503; glibc is
-  `HoldPkg`. Do not bypass HoldPkg. Run the gate on CI instead:
-  `.github/workflows/crypto-ctgrind.yml` (`ubuntu-24.04`, distro Valgrind).
-  Tick when that job is green. See T3b for a later local retry.
+  Local Valgrind is blocked (missing `ld.so` debuginfo). CI
+  `.github/workflows/crypto-ctgrind.yml` (`ubuntu-24.04`) passed: 34
+  suites, 0 Memcheck errors. See T3b for a later local retry.
 - [ ] T3b. Retry debuginfod: `debuginfod-find debuginfo
   /lib64/ld-linux-x86-64.so.2`, then verify `valgrind
   --error-exitcode=99 /bin/true` exits 0. Done when: Valgrind starts
