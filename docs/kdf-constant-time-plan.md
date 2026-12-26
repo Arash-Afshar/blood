@@ -54,7 +54,7 @@ passing yet.
 - [x] T4. Commit BINSEC PBKDF2 harness only (`tools/binsec/harness/pbkdf2.blood`,
   `tools/binsec/harness/main.blood`, `tools/binsec/targets.tsv`,
   `tools/binsec/scripts/pbkdf2_*.ini`). Done when: committed.
-- [ ] T5. Validate BINSEC targets/scripts and build the harness ELF.
+- [x] T5. Validate BINSEC targets/scripts and build the harness ELF.
   Done when: `tools/binsec` validation passes and the harness builds.
 - [ ] T6. Run BINSEC/Rel on the 9 PBKDF2 targets. Done when: all rows are
   `secure`/`none`; negative-control selftests still caught.
