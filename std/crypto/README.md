@@ -29,7 +29,7 @@ unaudited too.
 | BINSEC/Rel | Looks for secret-dependent branches and memory addresses in the compiled code | Linux baseline `x86-64` (SSE2), `BLOOD_LTO=off`, hardware acceleration off, fixed public lengths |
 | `ctgrind` | Runs the code under Valgrind with secrets marked | Linux `x86-64`, only the inputs it runs; `arm64` gets a static `udiv`/`sdiv` check |
 | Wycheproof | Compares results with known test vectors | Skips cases with unsupported parameters |
-| OpenSSL `kdf` | Byte-compares Blood output with `openssl kdf` over a fixed corpus (`tools/openssl-diff`) | Skips when `openssl kdf` is absent; PBKDF2 only so far |
+| OpenSSL `kdf` | Byte-compares Blood output with `openssl kdf` over a fixed corpus (`tools/openssl-diff`) | Skips when `openssl kdf` is absent; PBKDF2 and SCRYPT so far |
 
 [`pkg/tls/README.md`](../../pkg/tls/README.md#ci-verification-coverage) has the exact counts and gaps.
 
@@ -37,8 +37,13 @@ unaudited too.
   (9 password-secret targets, `secure`/`none`), `ctgrind` (34-suite fail-closed run, 0 Memcheck
   errors; CI `ubuntu-24.04`), and the OpenSSL `kdf` differential (12 corpus cases). RFC 6070 /
   RFC 7914 unit tests remain the arbiter.
-- **scrypt** (`scrypt`, `scrypt_into`) is in none of BINSEC/Rel, `ctgrind`, or Wycheproof CI
-  checks yet. It has RFC 7914 unit tests and uses password-dependent `ROMix` memory indexing.
+- **scrypt** (`scrypt`, `scrypt_into`) is in BINSEC/Rel for the Salsa20/8 core and BlockMix
+  (`r=1`) only (`secure`/`none`; the even/odd BlockMix split is on the public block index).
+  Full `scrypt_into` is a `ctgrind` known-leak (`--known-scrypt-romix`): RFC 7914 `ROMix`
+  indexes `V` at `j = Integerify(X) mod N`, which is a password-dependent address and an
+  accepted cache-timing channel, not a bug. Any leak outside that `scrypt_romix` `V` load
+  is a bug to fix. OpenSSL `kdf` SCRYPT (`n`/`r`/`p`) covers four small corpus cases;
+  RFC 7914 unit tests remain the arbiter. Full `scrypt_into` is not a BINSEC target.
 - **Argon2** is in none of these checks. It has unit tests, including the RFC 9106 vectors.
 - **Erasing secrets** has limits. Runtime traps skip `defer`, so a wipe in a `defer` does not run
   after a trap. Copies can also remain in registers, spill slots or a caller's stack.
