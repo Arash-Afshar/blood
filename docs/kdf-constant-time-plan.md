@@ -91,8 +91,9 @@ tests.
 - [x] T17. Add scrypt to `tools/openssl-diff` (`SCRYPT` kdfopts).
   Done when: committed. OpenSSL 4.1.1 accepts `n`/`r`/`p` (`N` is
   rejected). Four small cases; RFC vectors 2–3 stay in unit tests.
-- [ ] T18. Run `openssl-diff` scrypt cases. Done when: byte-identical
-  (or clean skip).
+- [x] T18. Run `openssl-diff` scrypt cases. Done when: byte-identical
+  (or clean skip). Local OpenSSL 4.1.1: 12 PBKDF2 + 4 SCRYPT cases
+  byte-identical.
 - [ ] T19. Update `std/crypto/README.md` CI table for scrypt and document
   the accepted cache-timing channel. Done when: committed.
 - [ ] T20. Phase 2 close-out: re-run T14, T16, T18 in one pass.
