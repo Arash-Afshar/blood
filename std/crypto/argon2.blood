@@ -216,6 +216,38 @@ priv fn a2_b2b_into(data: [u8], mut out: [u8])
     }
 }
 
+/// RFC 9106 §3.2 `H_0`: 64-byte unkeyed BLAKE2b of the parameter preamble and inputs.
+/// Lengths, `params`, and `tag_len` are public.
+priv fn a2_h0_into(
+    password: [u8],
+    salt: [u8],
+    secret: [u8],
+    associated_data: [u8],
+    params: Argon2Params,
+    tag_len: u32,
+    mut out: [u8],
+) requires out.len == 64 {
+    let tmp4: [u8; 4] = [0u8; 4]
+    defer std.mem.volatile_zero(mut tmp4)
+    let h0_hash: Blake2b = Blake2b.new()
+    defer h0_hash.wipe()
+    a2_feed_u32(mut h0_hash, mut tmp4, params.parallelism)
+    a2_feed_u32(mut h0_hash, mut tmp4, tag_len)
+    a2_feed_u32(mut h0_hash, mut tmp4, params.mem_kib)
+    a2_feed_u32(mut h0_hash, mut tmp4, params.iterations)
+    a2_feed_u32(mut h0_hash, mut tmp4, ARGON2_VERSION_13)
+    a2_feed_u32(mut h0_hash, mut tmp4, params.variant.type_id())
+    a2_feed_u32(mut h0_hash, mut tmp4, password.len().to_u32())
+    h0_hash.update(password)
+    a2_feed_u32(mut h0_hash, mut tmp4, salt.len().to_u32())
+    h0_hash.update(salt)
+    a2_feed_u32(mut h0_hash, mut tmp4, secret.len().to_u32())
+    h0_hash.update(secret)
+    a2_feed_u32(mut h0_hash, mut tmp4, associated_data.len().to_u32())
+    h0_hash.update(associated_data)
+    h0_hash.finish_into_wipe(mut out)
+}
+
 /// Copies `n_words` little-endian `u64` words from `src` into `mem[dst_off..dst_off + n_words]`.
 @inline(always)
 priv fn a2_load_words_le(src: [u8], mut mem: [u64], dst_off: u64, n_words: u64)
@@ -471,6 +503,66 @@ priv fn a2_compress_mem(
     a2_col_pass4(mut mem[dst_off..dst_off + ARGON2_BLOCK_WORDS], z, r, mode, mask32)
 }
 
+/// RFC 9106 §3.5 compression `G(X, Y)` on two 1024-byte blocks.
+///
+/// Fixed-size, fixed-address kernel for BINSEC/Rel (`tools/binsec`); lengths are public.
+pub fn argon2_g_into(x: [u8], y: [u8], mut out: [u8])
+    requires x.len == ARGON2_BLOCK_BYTES && y.len == ARGON2_BLOCK_BYTES && out.len == ARGON2_BLOCK_BYTES {
+    let mem: [u64; 384] = [0u64; 384]
+    defer std.mem.volatile_zero_slice(mut mem)
+    a2_load_words_le(x, mut mem, 0u64, ARGON2_BLOCK_WORDS)
+    a2_load_words_le(y, mut mem, ARGON2_BLOCK_WORDS, ARGON2_BLOCK_WORDS)
+    let r: [u64; 128] = [0u64; 128]
+    defer std.mem.volatile_zero_slice(mut r)
+    let z: [u64; 128] = [0u64; 128]
+    defer std.mem.volatile_zero_slice(mut z)
+    a2_compress_mem(
+        mut mem,
+        0u64,
+        ARGON2_BLOCK_WORDS,
+        ARGON2_BLOCK_WORDS * 2u64,
+        A2WriteMode.Overwrite,
+        mut r,
+        mut z,
+    )
+    for i in 0u64..ARGON2_BLOCK_WORDS {
+        std.bytes.store_u64_le_slice(mut out, i * 8u64, mem[ARGON2_BLOCK_WORDS * 2u64 + i])
+    }
+}
+
+/// RFC 9106 §3.2 `H_0` (64-byte BLAKE2b of the parameter preamble and inputs).
+///
+/// Lengths, `params`, and `tag_len` are public. Used as a BINSEC/Rel kernel (`tools/binsec`).
+pub fn argon2_h0_into(
+    password: [u8],
+    salt: [u8],
+    secret: [u8],
+    associated_data: [u8],
+    params: Argon2Params,
+    tag_len: u32,
+    mut out: [u8],
+) requires out.len == 64 {
+    a2_h0_into(password, salt, secret, associated_data, params, tag_len, mut out)
+}
+
+/// RFC 9106 §3.3 `H'(C)` on a 1024-byte block `C`.
+///
+/// Output length is public. Used as a BINSEC/Rel kernel (`tools/binsec`).
+pub fn argon2_h_prime_into(block: [u8], mut out: [u8])
+    requires block.len == ARGON2_BLOCK_BYTES
+        && out.len >= ARGON2_MIN_TAG_LEN
+        && out.len <= ARGON2_MAX_TAG_LEN {
+    let c_buf: [u8; 1028] = [0u8; 1028]
+    defer std.mem.volatile_zero(mut c_buf)
+    std.bytes.store_u32_le_slice(mut c_buf, 0, out.len().to_u32())
+    let _ = std.slice.copy_bytes(mut c_buf[4..1028], block)
+    let v_prev: [u8; 64] = [0u8; 64]
+    defer std.mem.volatile_zero(mut v_prev)
+    let v_cur: [u8; 64] = [0u8; 64]
+    defer std.mem.volatile_zero(mut v_cur)
+    a2_h_prime_final(c_buf, mut v_prev, mut v_cur, mut out)
+}
+
 /// Maps `j1` (low 32 bits of the pseudorandom value) into a reference column index in
 /// `0..lane_len` for the current `(pass, slice, index, lane)` position (RFC 9106 §3.4.2).
 @inline
@@ -532,31 +624,11 @@ priv fn a2_run_with_mem(
     let variant_id_u64: u64 = variant_id.to_u64()
     let out_len_u32: u32 = out.len().to_u32()
 
-    let tmp4: [u8; 4] = [0u8; 4]
-    defer std.mem.volatile_zero(mut tmp4)
-
     // seed76 = LE32(1024) || H_0 (64 bytes) || LE32(col) || LE32(lane)
     let seed76: [u8; 76] = [0u8; 76]
     defer std.mem.volatile_zero(mut seed76)
     std.bytes.store_u32_le_slice(mut seed76, 0, ARGON2_BLOCK_BYTES.to_u32())
-
-    let h0_hash: Blake2b = Blake2b.new()
-    defer h0_hash.wipe()
-    a2_feed_u32(mut h0_hash, mut tmp4, params.parallelism)
-    a2_feed_u32(mut h0_hash, mut tmp4, out_len_u32)
-    a2_feed_u32(mut h0_hash, mut tmp4, params.mem_kib)
-    a2_feed_u32(mut h0_hash, mut tmp4, params.iterations)
-    a2_feed_u32(mut h0_hash, mut tmp4, ARGON2_VERSION_13)
-    a2_feed_u32(mut h0_hash, mut tmp4, variant_id)
-    a2_feed_u32(mut h0_hash, mut tmp4, password.len().to_u32())
-    h0_hash.update(password)
-    a2_feed_u32(mut h0_hash, mut tmp4, salt.len().to_u32())
-    h0_hash.update(salt)
-    a2_feed_u32(mut h0_hash, mut tmp4, secret.len().to_u32())
-    h0_hash.update(secret)
-    a2_feed_u32(mut h0_hash, mut tmp4, associated_data.len().to_u32())
-    h0_hash.update(associated_data)
-    h0_hash.finish_into_wipe(mut seed76[4..68])
+    a2_h0_into(password, salt, secret, associated_data, params, out_len_u32, mut seed76[4..68])
 
     let v_prev: [u8; 64] = [0u8; 64]
     defer std.mem.volatile_zero(mut v_prev)

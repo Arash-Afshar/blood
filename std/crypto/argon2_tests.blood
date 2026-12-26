@@ -82,6 +82,53 @@ test "argon2 matches H' variable output-length boundaries" {
     assert (a2_check_into("password", "somesalt", b"", b"", params, 128u64, "582a93e70ab3ac439ece470306d7dc4935c96b69657d4dd292897ca6c5d9aac8aa6805912c135be5fe97d8d989ef4e6410c9c4cfe6ba6b4391849045d4f8a116dd1808b679c12ef51b859c8bc328328b78d4dc25ea1e0fc099586734723dcbb7653856397b82f6349094f5f6b797ac9d84f048eb1b6fca68dac3ffdac9365252") ?? false)
 }
 
+test "argon2 G, H0, and H' kernels match RFC 9106 encoding" {
+    let params: Argon2Params = Argon2Params { mem_kib: 8u32, iterations: 1u32, parallelism: 1u32 }
+    let h0: [u8; 64] = [0u8; 64]
+    argon2_h0_into("password", "somesalt", b"", b"", params, 32u32, mut h0)
+
+    let msg: std.bytes.Bytes = std.bytes.Bytes.with_capacity(52)
+    msg.push_u32_le(1u32)
+    msg.push_u32_le(32u32)
+    msg.push_u32_le(8u32)
+    msg.push_u32_le(1u32)
+    msg.push_u32_le(ARGON2_VERSION_13)
+    msg.push_u32_le(2u32)
+    msg.push_u32_le(8u32)
+    msg.push_bytes("password")
+    msg.push_u32_le(8u32)
+    msg.push_bytes("somesalt")
+    msg.push_u32_le(0u32)
+    msg.push_u32_le(0u32)
+    let want_h0: [u8; 64] = [0u8; 64]
+    assert (try blake2b_into(msg.view_of(), mut want_h0)) is .Ok(())
+    assert std.bytes.eq(h0, want_h0)
+
+    let x: [u8; 1024] = [0u8; 1024]
+    let y: [u8; 1024] = [0u8; 1024]
+    x[0] = 1u8
+    y[0] = 2u8
+    let g_xy: [u8; 1024] = [0u8; 1024]
+    let g_yx: [u8; 1024] = [0u8; 1024]
+    argon2_g_into(x, y, mut g_xy)
+    argon2_g_into(y, x, mut g_yx)
+    assert std.bytes.eq(g_xy, g_yx)
+    let g_or: u8 = 0u8
+    for i in 0u64..1024u64 {
+        g_or = g_or | g_xy[i]
+    }
+    assert g_or != 0u8
+
+    let hp: [u8; 32] = [0u8; 32]
+    argon2_h_prime_into(g_xy, mut hp)
+    let c_buf: [u8; 1028] = [0u8; 1028]
+    std.bytes.store_u32_le_slice(mut c_buf, 0, 32u32)
+    let _ = std.slice.copy_bytes(mut c_buf[4..1028], g_xy)
+    let want_hp: [u8; 32] = [0u8; 32]
+    assert (try blake2b_into(c_buf, mut want_hp)) is .Ok(())
+    assert std.bytes.eq(hp, want_hp)
+}
+
 test "argon2 handles minimum memory across all variants and empty password" {
     // Minimum m = 8, p = 1 (segment_len = 2, pass 0 slice 0 loop over 2..2 is empty).
     let min_d: Argon2Params = Argon2Params { mem_kib: 8u32, iterations: 1u32, parallelism: 1u32, variant: Argon2Variant.Argon2d }
