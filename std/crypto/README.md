@@ -34,9 +34,9 @@ unaudited too.
 [`pkg/tls/README.md`](../../pkg/tls/README.md#ci-verification-coverage) has the exact counts and gaps.
 
 - **PBKDF2** (`pbkdf2_hmac_sha{1,256,512}`, `pbkdf2_hmac_sha{1,256,512}_into`) is in BINSEC/Rel
-  (9 password-secret targets, `secure`/`none`) and the OpenSSL `kdf` differential (12 corpus
-  cases). RFC 6070 / RFC 7914 unit tests remain the arbiter. `ctgrind` is not gated yet (host
-  Valgrind needs `ld.so` debuginfo).
+  (9 password-secret targets, `secure`/`none`), `ctgrind` (34-suite fail-closed run, 0 Memcheck
+  errors; CI `ubuntu-24.04`), and the OpenSSL `kdf` differential (12 corpus cases). RFC 6070 /
+  RFC 7914 unit tests remain the arbiter.
 - **scrypt** (`scrypt`, `scrypt_into`) is in none of BINSEC/Rel, `ctgrind`, or Wycheproof CI
   checks yet. It has RFC 7914 unit tests and uses password-dependent `ROMix` memory indexing.
 - **Argon2** is in none of these checks. It has unit tests, including the RFC 9106 vectors.

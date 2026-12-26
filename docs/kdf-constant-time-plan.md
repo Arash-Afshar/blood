@@ -66,8 +66,12 @@ passing yet.
 - [x] T10. Run existing PBKDF2 RFC-vector tests. Done when: all pass.
 - [x] T11. Update `std/crypto/README.md` CI table for PBKDF2 and remove
   its "in none of the gates" sentence. Done when: committed.
-- [ ] T12. Phase 1 close-out: re-run T3, T6, T9, T10 in one pass.
+- [x] T12. Phase 1 close-out: re-run T3, T6, T9, T10 in one pass.
   Done when: all green; Phase 1 marked done in this section.
+
+Phase 1 done (2026-12-26): T3 via CI ctgrind (34/0), T6 local and CI
+BINSEC (9 PBKDF2 rows `secure`; CI 500/0), T9 12 OpenSSL cases, T10 RFC
+tests.
 
 ### Phase 2 — scrypt
 
