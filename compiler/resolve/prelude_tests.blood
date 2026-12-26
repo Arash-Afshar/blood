@@ -12,6 +12,14 @@ test "prelude exports pinned std Option without changing its canonical bytes" {
     assert blood.codec.encode(with_attr.def)? == blood.codec.encode(plain.def)?
 }
 
+test "prelude operator traits resolve as bare Add Mul and Neg" {
+    assert std_prelude().lookup("Add") is Option.Some(a) && a == "std.Add"
+    assert std_prelude().lookup("Mul") is Option.Some(m) && m == "std.Mul"
+    assert std_prelude().lookup("Neg") is Option.Some(n) && n == "std.Neg"
+    assert std_prelude().lookup("BitAnd") is Option.Some(b) && b == "std.BitAnd"
+    assert std_prelude().lookup("Not") is Option.Some(t) && t == "std.Not"
+}
+
 test "prelude Default resolves bare @derive(Default) and Default.default()" {
     assert std_prelude().lookup("Default") is Option.Some(full) && full == "std.Default"
     let src = "namespace app;\n@derive(Default) struct Point { x: u64 }\nfn origin() { Default.default() }"

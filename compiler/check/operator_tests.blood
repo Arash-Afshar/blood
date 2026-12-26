@@ -1,0 +1,125 @@
+/// Operator overloading: `a + b`, `-a`, `~a`, and `!a` dispatch to std operator traits
+/// when the operands are not built-in numbers. Fixtures stay in `namespace std` so
+/// `op_source` binds each item as `std.*` (it uses the file's last namespace).
+namespace blood.check;
+
+priv const OP_STD: str = """
+namespace std
+pub trait Add<R = Self, Out = Self> { fn add(a: Self, b: R) -> Out }
+pub trait Sub<R = Self, Out = Self> { fn sub(a: Self, b: R) -> Out }
+pub trait Mul<R = Self, Out = Self> { fn mul(a: Self, b: R) -> Out }
+pub trait BitAnd<R = Self, Out = Self> { fn bitand(a: Self, b: R) -> Out }
+pub trait Shl<R = Self, Out = Self> { fn shl(a: Self, b: R) -> Out }
+pub trait Neg<Out = Self> { fn neg(a: Self) -> Out }
+pub trait BitNot<Out = Self> { fn bitnot(a: Self) -> Out }
+pub trait Not<Out = Self> { fn not(a: Self) -> Out }
+"""
+
+/// Like `cp_source`, but every preceding trait row is in the slot table so operator
+/// dispatch can find `std.Add` by origin (the function body does not name the trait).
+priv fn op_source(source: str) -> CpFixture fails { blood.Rejected, blood.Unsupported } {
+    let tree = blood.parse(source)?
+    let names = blood.Names { bindings: Map.new(), by_hash: Map.new(), prelude: [] }
+    let sigs = blood.Sigs.empty()
+    let defs: Vec<blood.Def> = []
+    for i in 0..tree.items.len() {
+        let draft = blood.resolve.resolve_at(tree, i.to_u32(), names, "compiler/check/operator_tests.blood")?
+        let d = draft.def
+        sigs.slot = []
+        let edges: Vec<Option<u32>> = []
+        for slot in d.slots {
+            let row = sigs.defs.index_of(slot.target) ?? fail missing(blood.Site.Whole, blood.Construct.Malformed)
+            sigs.slot.push(row.to_u32())
+            edges.push(Option.Some(row.to_u32()))
+        }
+        let own = sig_of(d, sigs)?
+        if i + 1 == tree.items.len() {
+            for row in 0..sigs.sigs.len() {
+                let keep = sigs.sigs[row].node is blood.SigNode.Impl | blood.SigNode.Trait
+                if keep && !sigs.slot.contains(row.to_u32()) { sigs.slot.push(row.to_u32()) }
+            }
+            let checked = check(draft, sigs)?
+            return CpFixture { env: Env { d: checked.def, sigs, own, open: OpenSet { entries: draft.open.clone(), dots: draft.dots.clone() } }, cfg: checked.cfg, defs, ops: checked.ops, clauses: checked.clauses }
+        }
+        let hash = fx_hash(i + 1)
+        let name = if tree.ns == "" { tree.items[i].name.clone() } else { "${tree.ns}.${tree.items[i].name}" }
+        names.bindings.insert(name.clone(), hash)
+        names.by_hash.insert(hash, [name])
+        blood.Sigs.push_instance(mut sigs, hash, own, edges)
+        defs.push(d.clone())
+    }
+    fail missing(blood.Site.Whole, blood.Construct.Malformed)
+}
+
+priv fn op_cfg_has_trait_call(g: blood.cfg.Cfg) -> bool {
+    for op in g.ops.rows {
+        if op is blood.cfg.Op.Call { callee: blood.Callee.Op { .. }, .. } { return true }
+    }
+    false
+}
+
+priv fn op_cfg_has_native_binary(g: blood.cfg.Cfg, want: std.meta.BinOp) -> bool {
+    for op in g.ops.rows {
+        if op is blood.cfg.Op.Pure { scalar: blood.cfg.Scalar.Binary { op: got, .. }, .. } && got == want {
+            return true
+        }
+    }
+    false
+}
+
+test "Point plus Point dispatches to Add" {
+    let src = "${OP_STD}struct Point { x: u64, y: u64 }\nimpl Add<Point, Point> for Point { fn add(a: Self, b: Point) -> Point { Point { x: a.x + b.x, y: a.y + b.y } } }\nfn f(a: Point, b: Point) -> Point { a + b }\n"
+    let f = op_source(src)?
+    assert op_cfg_has_trait_call(f.cfg)
+}
+
+test "scalar times Point dispatches to mixed Mul" {
+    let src = "${OP_STD}struct Point { x: u64, y: u64 }\nimpl Mul<u64, Point> for Point { fn mul(a: Self, b: u64) -> Point { Point { x: a.x * b, y: a.y * b } } }\nfn f(p: Point, k: u64) -> Point { p * k }\n"
+    let f = op_source(src)?
+    assert op_cfg_has_trait_call(f.cfg)
+}
+
+test "Duration plus Duration can return a different Out type" {
+    let src = "${OP_STD}struct Duration { n: u64 }\nstruct Timestamp { n: u64 }\nimpl Add<Duration, Timestamp> for Duration { fn add(a: Self, b: Duration) -> Timestamp { Timestamp { n: a.n + b.n } } }\nfn f(a: Duration, b: Duration) -> Timestamp { a + b }\n"
+    let f = op_source(src)?
+    assert op_cfg_has_trait_call(f.cfg)
+}
+
+test "Flags bitand and shl dispatch to bitwise traits" {
+    let and = op_source("${OP_STD}struct Flags { bits: u64 }\nimpl BitAnd<Flags, Flags> for Flags { fn bitand(a: Self, b: Flags) -> Flags { Flags { bits: a.bits & b.bits } } }\nfn f(a: Flags, b: Flags) -> Flags { a & b }\n")?
+    assert op_cfg_has_trait_call(and.cfg)
+    let shl = op_source("${OP_STD}struct Flags { bits: u64 }\nimpl Shl<u64, Flags> for Flags { fn shl(a: Self, b: u64) -> Flags { Flags { bits: a.bits << b } } }\nfn f(a: Flags, n: u64) -> Flags { a << n }\n")?
+    assert op_cfg_has_trait_call(shl.cfg)
+}
+
+test "unary Neg BitNot and Not dispatch on user types" {
+    let neg = op_source("${OP_STD}struct Point { x: i64, y: i64 }\nimpl Neg<Point> for Point { fn neg(a: Self) -> Point { Point { x: -a.x, y: -a.y } } }\nfn f(p: Point) -> Point { -p }\n")?
+    assert op_cfg_has_trait_call(neg.cfg)
+    let bitnot = op_source("${OP_STD}struct Flags { bits: u64 }\nimpl BitNot<Flags> for Flags { fn bitnot(a: Self) -> Flags { Flags { bits: ~a.bits } } }\nfn f(p: Flags) -> Flags { ~p }\n")?
+    assert op_cfg_has_trait_call(bitnot.cfg)
+    let not = op_source("${OP_STD}struct Flag { on: bool }\nimpl Not<Flag> for Flag { fn not(a: Self) -> Flag { Flag { on: !a.on } } }\nfn f(p: Flag) -> Flag { !p }\n")?
+    assert op_cfg_has_trait_call(not.cfg)
+}
+
+test "a type with no Add impl is InvalidOperator" {
+    let src = "${OP_STD}struct Point { x: u64, y: u64 }\nfn f(a: Point, b: Point) -> Point { a + b }\n"
+    assert try { let _ = op_source(src)?; false } catch {
+        blood.Rejected { diags } => diags.len() > 0 && diags[0].code is blood.Code.InvalidOperator
+        blood.Unsupported { .. } => false
+    }
+}
+
+test "builtin u64 plus u64 stays native even when Add is in scope" {
+    let src = "${OP_STD}struct Point { x: u64 }\nimpl Add<Point, Point> for Point { fn add(a: Self, b: Point) -> Point { Point { x: a.x + b.x } } }\nfn f(a: u64, b: u64) -> u64 { a + b }\n"
+    let f = op_source(src)?
+    assert op_cfg_has_native_binary(f.cfg, std.meta.BinOp.Add)
+    assert !op_cfg_has_trait_call(f.cfg)
+}
+
+test "duplicate Add impls are AmbiguousImpl" {
+    let src = "${OP_STD}struct Point { x: u64, y: u64 }\nimpl Add<Point, Point> for Point { fn add(a: Self, b: Point) -> Point { Point { x: a.x + b.x, y: a.y + b.y } } }\nimpl Add<Point, Point> for Point { fn add(a: Self, b: Point) -> Point { Point { x: a.x, y: a.y } } }\nfn f(a: Point, b: Point) -> Point { a + b }\n"
+    assert try { let _ = op_source(src)?; false } catch {
+        blood.Unsupported { feature: blood.Feature.Construct { what: blood.Construct.AmbiguousImpl }, .. } => true
+        blood.Rejected { .. } | blood.Unsupported { .. } => false
+    }
+}
