@@ -1,0 +1,9 @@
+name: register-actions
+# Dispatch-only. Exists so this fork indexes Actions workflows.
+on:
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
