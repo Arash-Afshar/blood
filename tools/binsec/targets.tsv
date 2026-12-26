@@ -501,3 +501,5 @@ pbkdf2_sha256_long_c2	ct_pbkdf2_sha256_long_c2	secure	none	0	@[0x10000000,80]	20
 pbkdf2_sha512_c1	ct_pbkdf2_sha512_c1	secure	none	0	@[0x10000000,8]	200000	90	std.crypto.pbkdf2_hmac_sha512_into (8B secret password, 8B public salt, c=1, 64B output)
 pbkdf2_sha512_c3_128	ct_pbkdf2_sha512_c3_128	secure	none	0	@[0x10000000,8]	200000	90	std.crypto.pbkdf2_hmac_sha512_into (8B secret password, 8B public salt, c=3, multi-block 128B output)
 pbkdf2_sha512_long_c2	ct_pbkdf2_sha512_long_c2	secure	none	0	@[0x10000000,140]	200000	90	std.crypto.pbkdf2_hmac_sha512_into (140B secret password pre-hash path, 8B public salt, c=2, 64B output)
+scrypt_salsa20_8	ct_scrypt_salsa20_8	secure	none	0	@[0x10000000,64]	50000	60	std.crypto.scrypt_salsa20_8_into (64B secret Salsa20/8 block)
+scrypt_blockmix_r1	ct_scrypt_blockmix_r1	secure	none	0	@[0x10000000,128]	100000	90	std.crypto.scrypt_blockmix_r1_into (128B secret BlockMix r=1)

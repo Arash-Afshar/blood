@@ -1097,6 +1097,12 @@ pub fn main() -> () {
     assert ct_pbkdf2_sha512_c3_128(a[0..8], b[0..8], mut pbkdf2_out[0..128]) == 1u64
     assert ct_pbkdf2_sha512_long_c2(pbkdf2_long[0..140], b[0..8], mut pbkdf2_out[0..64]) == 1u64
 
+    let salsa_blk: [u8; 64] = [0u8; 64]
+    let mix_src: [u8; 128] = [0u8; 128]
+    let mix_dst: [u8; 128] = [0u8; 128]
+    assert ct_scrypt_salsa20_8(mut salsa_blk) == 1u64
+    assert ct_scrypt_blockmix_r1(mix_src, mut mix_dst) == 1u64
+
     assert ct_hkdf_sha256(a, b[0..24], mut hkdf_out) == 1u64
     let hkdf_or: u8 = 0u8
     for i: u64 in 0..32 { hkdf_or = hkdf_or | hkdf_out[i] }

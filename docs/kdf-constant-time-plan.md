@@ -75,7 +75,7 @@ tests.
 
 ### Phase 2 — scrypt
 
-- [ ] T13. Add BINSEC targets for the Salsa20/8 core and BlockMix.
+- [x] T13. Add BINSEC targets for the Salsa20/8 core and BlockMix.
   Done when: committed; targets validate.
 - [ ] T14. Run BINSEC on the scrypt core targets. Done when: all
   `secure`/`none`.
