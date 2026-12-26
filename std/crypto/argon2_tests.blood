@@ -95,6 +95,13 @@ test "argon2 matches H' variable output-length boundaries" {
     assert (a2_check_into("password", "somesalt", b"", b"", params, 65u64, "8312a1bdee14a6d32536e6431973022d944b1083e293aac8591b4a5efce2e2a31136619e4dca5f7b66c2e276d63493204d058460930f1ab523546bb4d324361ddd") ?? false)
     assert (a2_check_into("password", "somesalt", b"", b"", params, 66u64, "067ddcbe9249d91a15a271c39de879267a5b0602a16d78f1012e4196fb283b006ff19d554bdd98107c2a5451cb5d01c1e8a187d7854a7052304de3b6e9c5793129c2") ?? false)
     assert (a2_check_into("password", "somesalt", b"", b"", params, 96u64, "bc6171b9335c4f17fcca090bbbbccaef8e53b648ef45717fc574360b90fd174c8e35e745a8283348643f0707937324f2d2ee9146a024f960e00f7ff428feee5f7979906fd494694eb5db638717a0287ee077de26263150017034e217138da1e5") ?? false)
+    let params_i: Argon2Params = Argon2Params {
+        mem_kib: 8u32,
+        iterations: 1u32,
+        parallelism: 1u32,
+        variant: Argon2Variant.Argon2i,
+    }
+    assert (a2_check_into("password", "somesalt", b"", b"", params_i, 96u64, "3761e1ce783df14931384446962805d6303f39ea04f8e942515ab198942c4677e123e3ded9b44d01688614260f386edfd722967fde2155e821225b27adb929178487ebd12405875cf7c1cfb1615a0ccd3132441ff8c7a4e6c810398122bc03c8") ?? false)
     assert (a2_check_into("password", "somesalt", b"", b"", params, 97u64, "2e7fd9bc96710711d9b230607ac7ce8ce0906921536b6fe10f43463ed9821f2ef7fbf51bbde7e16ccd4726f857f867fa5f0436b5c5f6f05c7b771d89a599514c838343d875f6be3f9ccb260439f3d79db15c2a0477a905d60889816128419aa7d2") ?? false)
     assert (a2_check_into("password", "somesalt", b"", b"", params, 128u64, "582a93e70ab3ac439ece470306d7dc4935c96b69657d4dd292897ca6c5d9aac8aa6805912c135be5fe97d8d989ef4e6410c9c4cfe6ba6b4391849045d4f8a116dd1808b679c12ef51b859c8bc328328b78d4dc25ea1e0fc099586734723dcbb7653856397b82f6349094f5f6b797ac9d84f048eb1b6fca68dac3ffdac9365252") ?? false)
 }

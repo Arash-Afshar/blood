@@ -388,7 +388,7 @@ priv fn check_argon2i() needs { CtgrindSys, std.sys.Stdio } {
     }
     CtgrindSys.unpoison(mut out96_s)
     assert std.bytes.eq(out96_s, out96_p)
-    assert std.enc.hex_str(out96_s) == "bc6171b9335c4f17fcca090bbbbccaef8e53b648ef45717fc574360b90fd174c8e35e745a8283348643f0707937324f2d2ee9146a024f960e00f7ff428feee5f7979906fd494694eb5db638717a0287ee077de26263150017034e217138da1e5"
+    assert std.enc.hex_str(out96_s) == "3761e1ce783df14931384446962805d6303f39ea04f8e942515ab198942c4677e123e3ded9b44d01688614260f386edfd722967fde2155e821225b27adb929178487ebd12405875cf7c1cfb1615a0ccd3132441ff8c7a4e6c810398122bc03c8"
     say("ok argon2i\n")
 }
 

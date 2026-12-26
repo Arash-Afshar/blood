@@ -41,8 +41,8 @@ unaudited too.
   RFC 7914 unit tests remain the arbiter.
 - **scrypt** (`scrypt`, `scrypt_into`) is in BINSEC/Rel for the Salsa20/8 core and BlockMix
   (`r=1` and `r=2`) only (`secure`/`none`; the even/odd BlockMix split is on the public block index).
-  Full `scrypt_into` is a `ctgrind` known-leak (`--known-scrypt-romix`, CI 1886
-  errors / 31 contexts): RFC 7914 `ROMix` indexes `V` at `j = Integerify(X) mod N`,
+  Full `scrypt_into` is a `ctgrind` known-leak (`--known-scrypt-romix`, CI 2566
+  errors / 41 contexts): RFC 7914 `ROMix` indexes `V` at `j = Integerify(X) mod N`,
   which is a password-dependent address and an accepted cache-timing channel, not a
   bug. Full LTO may fold `scrypt_romix` into `scrypt_into`; the cap still admits only
   Integerify/`V[j]` lines 384..=389. Any leak outside that `V` load is a bug to fix. OpenSSL `kdf` SCRYPT (`n`/`r`/`p`) covers five small corpus cases including `p = 2`;
