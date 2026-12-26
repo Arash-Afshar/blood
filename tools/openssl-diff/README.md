@@ -1,0 +1,50 @@
+# openssl-diff
+
+> [!WARNING]
+> **This is a test harness for `std.crypto`, which is early pre-alpha and not yet independently audited. Do not use it in production.** Byte-identical output against OpenSSL is a functional cross-check, not a security audit.
+
+Standalone Blood verifier that shells out to `openssl kdf` and byte-compares the result with
+`std.crypto` PBKDF2 (`pbkdf2_hmac_sha{1,256,512}_into`) over a fixed corpus. Passwords and salts
+are passed as `hexpass`/`hexsalt` so empty inputs and embedded NULs stay byte-accurate. It sits
+outside the root bootstrap workspace (`Workspace { members: ["."] }`).
+
+A mismatch is a bug to fix in `std.crypto`, never a case to delete. The RFC vectors in
+`std/crypto/pbkdf2_tests.blood` arbitrate any disagreement.
+
+## Build and run
+
+Stage a disposable workspace with `std` and `tools/openssl-diff`:
+
+```sh
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+mkdir -p "$WORK/tools"
+cp -R std "$WORK/std"
+cp -R tools/openssl-diff "$WORK/tools/openssl-diff"
+printf 'Workspace { members: ["std", "tools/openssl-diff"] }\n' > "$WORK/workspace.blood"
+
+(
+  cd "$WORK"
+  export BLOOD_STD_STORE=0
+  blood load --stage-only --db .db .
+  blood check --db .db tools/openssl-diff/
+  blood build --db .db openssl_diff.main -o openssl-diff
+  ./openssl-diff
+)
+```
+
+Use the checkout's compiler (Blood 0.0.23 or later) so `std/` syntax loads. `BLOOD_STD_STORE=0`
+forces the staged `std/` instead of the sealed std-store.
+
+## Skip behaviour
+
+The binary exits 0 with `openssl-diff: skipped (openssl kdf not available)` when:
+
+- `openssl` is not on `PATH`, or
+- the installed OpenSSL has no `kdf` command, or
+- `openssl kdf ... PBKDF2` fails on a corpus case.
+
+CI machines without OpenSSL stay green. Where OpenSSL is present and `kdf` works, a mismatch
+prints Blood vs OpenSSL hex and exits 1.
+
+Success prints `openssl-diff: PASS (N PBKDF2 cases match OpenSSL)`.

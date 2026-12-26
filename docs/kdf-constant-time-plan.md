@@ -60,7 +60,7 @@ passing yet.
   `secure`/`none`; negative-control selftests still caught.
 - [x] T7. Commit `tools/openssl-diff/` (tool only, no README yet).
   Done when: committed.
-- [ ] T8. Add `tools/openssl-diff/README.md` (build/run from a disposable
+- [x] T8. Add `tools/openssl-diff/README.md` (build/run from a disposable
   workspace, OpenSSL skip behaviour). Done when: committed.
 - [ ] T9. Run `openssl-diff` against the installed OpenSSL. Done when: all
   12 corpus cases byte-identical, or clean skip if OpenSSL/`kdf` absent.
