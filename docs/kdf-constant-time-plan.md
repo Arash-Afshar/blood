@@ -62,7 +62,7 @@ passing yet.
   Done when: committed.
 - [x] T8. Add `tools/openssl-diff/README.md` (build/run from a disposable
   workspace, OpenSSL skip behaviour). Done when: committed.
-- [ ] T9. Run `openssl-diff` against the installed OpenSSL. Done when: all
+- [x] T9. Run `openssl-diff` against the installed OpenSSL. Done when: all
   12 corpus cases byte-identical, or clean skip if OpenSSL/`kdf` absent.
 - [ ] T10. Run existing PBKDF2 RFC-vector tests. Done when: all pass.
 - [ ] T11. Update `std/crypto/README.md` CI table for PBKDF2 and remove
