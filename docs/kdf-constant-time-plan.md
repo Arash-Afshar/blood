@@ -138,8 +138,9 @@ tests.
 - [x] T29. Run `openssl-diff` Argon2 cases (or RFC 9106 vectors).
   Done when: byte-identical (or clean skip). Local OpenSSL 4.1.1:
   12 PBKDF2 + 4 SCRYPT + 3 ARGON2 cases byte-identical.
-- [ ] T30. Update `std/crypto/README.md` CI table for Argon2. Done when:
-  committed.
+- [x] T30. Update `std/crypto/README.md` CI table for Argon2. Done when:
+  committed. Argon2i fail-closed (35-suite banner); Argon2d/id
+  `--known-argon2-fill`; BINSEC `G`/`H_0`/`H'`; OpenSSL `memcost`/`iter`.
 - [ ] T31. Phase 3 close-out: re-run T23, T25, T27, T29 in one pass.
   Done when: all green; plan marked complete.
 
