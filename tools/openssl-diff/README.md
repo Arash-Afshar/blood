@@ -45,7 +45,9 @@ forces the staged `std/` instead of the sealed std-store.
 The binary exits 0 with `openssl-diff: skipped (openssl kdf not available)` only when the
 initial PBKDF2 probe fails (`openssl` missing, or no `kdf` / PBKDF2 support). After that
 probe succeeds, a mid-run `openssl kdf` I/O error is a FAIL (exit 1), not a skip.
-SCRYPT and ARGON2 still skip their sections when that algorithm is missing from OpenSSL.
+SCRYPT still skips its section when that algorithm is missing. ARGON2 is required
+(OpenSSL 3.2+); Ubuntu 24.04's OpenSSL 3.0 is not enough. CI
+`.github/workflows/crypto-openssl-diff.yml` builds OpenSSL 3.4.1 for the Argon2 kdf.
 
 Where OpenSSL is present and `kdf` works, a mismatch prints Blood vs OpenSSL hex and exits 1.
 

@@ -394,8 +394,11 @@ pub fn main() -> u8 {
         }
     }
     let argon2_checked: u64 = 0
-    let argon2_ran = openssl_argon2_available()
-    if argon2_ran {
+    if !openssl_argon2_available() {
+        std.sys.Stdio.write_out("openssl-diff: FAIL openssl kdf ARGON2ID not available (need OpenSSL 3.2+)\n") ?? ()
+        return 1
+    }
+    {
         let acases = argon2_corpus()
         for acase in acases {
             let buf: [u8; 32] = [0u8; 32]
@@ -437,7 +440,7 @@ pub fn main() -> u8 {
         }
     }
     let scrypt_bit = if scrypt_checked > 0 { " + ${scrypt_checked} SCRYPT" } else { "; SCRYPT skipped" }
-    let argon2_bit = if argon2_ran { " + ${argon2_checked} ARGON2" } else { "; ARGON2 skipped" }
+    let argon2_bit = " + ${argon2_checked} ARGON2"
     std.sys.Stdio.write_out("openssl-diff: PASS (${checked} PBKDF2${scrypt_bit}${argon2_bit} cases match OpenSSL)\n") ?? ()
     0
     }
