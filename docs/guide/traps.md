@@ -39,7 +39,7 @@ Native `blood test` prints `blood trap: <code>` and exits 1. Built programs exit
 ## Not here yet
 - No imports: only `@prelude` items are bare; use full paths for `std`, `bind`, `cli`, `abi`, `ws`.
 - No `dyn`, associated types or generic trait methods. Use an `enum`, `<T: Trait>`, or a `service` with a `layer` per case (`blood guide effects`).
-- No implicit sharing (`Box<T>` owns one value), arithmetic overloads or `as`: write `x.to_u8()`, `x.to_u64()`.
+- No implicit sharing (`Box<T>` owns one value) and no `as`: write `x.to_u8()`, `x.to_u64()`. Arithmetic on user types uses `impl Add`/`Mul`/`Neg`/…; built-in numbers stay native.
 - No `Map.iter()` or `Vec.iter()`: use `for_each`, `Vec.map`/`filter`/`fold`.
 - Second-class closures cannot name failures. Pass literals directly. Inline `Shared.with_mutex` callbacks may `fail`/`?` via `fails E`.
 - No `String`/`Substring`: use `str` or `std.bytes.Bytes`.

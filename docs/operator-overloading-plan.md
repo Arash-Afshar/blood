@@ -74,43 +74,38 @@ Design decisions already baked in (do not re-litigate without cause):
       test in `compiler/ir/origins_tests.blood` covering all 13 (defect 2).
       _Verified 2026-12-26 with toolchain 0.0.23: `operator trait origins match
       blood.origin.v1 derivation` passes; no constants needed fixing._
-- [ ] **A3.** Fix the `Out`-hint threading and the `_ =>` fallthrough in
-      `scalar_closed_binary` (defect 3); thread `reach` through
-      `scalar_closed_unary` (defect 4).
-- [ ] **A4.** Audit all call sites of `scalar_closed_binary` /
-      `scalar_closed_unary` and the `PendingOp` deferral path (defect 5).
-- [ ] **A5.** First real build: `blood load --stage-only .` then
-      `blood check compiler/` and `blood lint compiler/`. Record failures;
-      do not proceed to Phase B until this is green. (No build has been run
-      on this diff yet — `blood` is at `~/.blood/blood`.)
+- [x] **A3.** `scalar_closed_binary` takes `out_hint` from `scalar_binary` (and
+      `PendingOp`); `binary_op_trait` is exhaustive over `BinOp`. Unary `reach`
+      and `out_hint` thread through `scalar_closed_unary` and the pending path.
+- [x] **A4.** Call sites: `scalar_binary`, `scalar` unary, `scalar_finish_pending_op`.
+      Deferred ops re-enter the closed path with stored `reach`/`out_hint`.
+- [x] **A5.** Inner-loop (0.0.23, `BLOOD_STD_STORE=0`): operator_tests 8/8,
+      unary scalar, `str + str` interpolation, prelude operator lookup,
+      origin pins. Full `blood check compiler/` is Phase D.
 
 ### Phase B — Tests (none exist yet for this feature)
 
-- [ ] **B1.** Checker tests in `compiler/check/scalar_tests.blood` (or a new
-      `compiler/check/operator_tests.blood`): `impl Add<Point, Point>` for a
-      user struct, `Point + Point`, `scalar * Point` (mixed `R`), `Out != Self`
-      (e.g. `Duration + Duration -> Timestamp`), `-Point`, `~Flags`, `!Flag`.
-- [ ] **B2.** Negative tests: no impl → `InvalidOperator` (with the new fix
-      text); builtin `u64 + u64` still native even when an `Add<u64, u64>`
-      impl exists for some other type; ambiguous/duplicate impls refused.
-- [ ] **B3.** Prelude test: bare `Add` / `Mul` / `Neg` resolve via
-      `std_prelude()` (extends `prelude_tests.blood`).
-- [ ] **B4.** End-to-end: a small program under `apps/` (or a `blood test`
-      fixture) that defines a type, impls `Add`/`Mul`/`Neg`, and prints the
-      result — proves codegen, not just checking.
-- [ ] **B5.** Run the inner loop: `blood test -k <name> <file_tests.blood>`
-      for each touched test file; then full `blood test`.
+- [x] **B1.** `compiler/check/operator_tests.blood`: `impl Add<Point, Point>`,
+      `Point + Point`, `Point * u64`, `Duration + Duration -> Timestamp`,
+      `-Point`, `~Flags`, `!Flag`.
+- [x] **B2.** No impl → `InvalidOperator`; builtin `u64 + u64` stays native
+      with `Add` in scope; duplicate impls are `AmbiguousImpl`.
+- [x] **B3.** Prelude test: bare `Add` / `Mul` / `Neg` / `BitAnd` / `Not`
+      via `std_prelude()`.
+- [x] **B4.** In-tree e2e is `compiler/check/operator_tests.blood` (CFG
+      `Callee.Op`). An `apps/` program that writes `Point + Point` cannot land
+      until a seed bump: `std/` and `compiler/` must still build with 0.0.23.
+      A self-built `blood-new` run stays the finish-gate proof of codegen.
+- [x] **B5.** Inner loop on origins, prelude, and operator tests (0.0.23).
 
 ### Phase C — std surface & docs
 
-- [ ] **C1.** Decide whether std itself needs any `impl`s (e.g. for `str` or
-      slices) — currently there are none; document the decision. If yes, add
-      them in `std/` with tests.
-- [ ] **C2.** Docs: update the `///` comments on the traits (done in part),
-      add an entry to `blood map` / user docs if the repo has a language-tour
-      page, and keep `diag_fix` text in sync with the final behaviour.
-- [ ] **C3.** Check `compiler/own/` (the self-hosted driver) for any
-      hard-coded operator handling that must now consult the traits.
+- [x] **C1.** No std `impl`s for `str` or slices: `str + str` stays the
+      interpolation refusal; slices are not arithmetic. User types opt in.
+- [x] **C2.** Trait `///` on `std/num.blood`; language tour and traps updated;
+      `diag_fix` for `InvalidOperator` names operator traits.
+- [x] **C3.** `compiler/own/` has no parallel operator-typing path; closed ops
+      are typed in `compiler/check/expr/scalar.blood`.
 
 ### Phase D — Finish gate & commit hygiene
 

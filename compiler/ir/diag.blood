@@ -286,7 +286,7 @@ pub fn diag_fix(d: Diag) -> str {
             Option.Some { value: w } => w
             Option.None => fix_unless_site(d, "two types in one place disagree: annotate the binding (`let n: u64 = 0`), or convert at the edge (`.to_u64()`, `.to_owned()`)")
         }
-        Code.InvalidOperator => fix_unless_site(d, "this type has no such operator: call the method the message names (`a.eq(b)` for `==`, `x.to_u64()` for a cast), or convert one side first")
+        Code.InvalidOperator => fix_unless_site(d, "this type has no such operator: `impl` an operator trait (`Add`, `Mul`, `Neg`, …), call the method the message names (`a.eq(b)` for `==`, `x.to_u64()` for a cast), or convert one side first")
         Code.UnknownField => match fix_word(d, 0) {
             Option.Some { value: name } => if unknown_field_is_variant(d) {
                 unknown_variant_fix(d, name)
