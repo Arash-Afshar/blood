@@ -1,0 +1,28 @@
+/// Constant-time BINSEC/Rel wrappers for scrypt's Salsa20/8 core and
+/// `scryptBlockMix` at `r = 1`. Secret input, public lengths, fixed addresses.
+/// ROMix's password-dependent `V` indexing is out of scope (accepted leak).
+namespace binsec_harness;
+
+/// RFC 7914 §3 Salsa20/8 Core: 64-byte secret block in place.
+@export("ct_scrypt_salsa20_8")
+pub fn ct_scrypt_salsa20_8(mut block: [u8]) -> u64 {
+    assert block.len == 64u64
+    std.crypto.internal.scrypt_salsa20_8_into(mut block)
+    1u64
+}
+
+/// RFC 7914 §4 `scryptBlockMix` at `r = 1`: 128-byte secret input, 128-byte output.
+@export("ct_scrypt_blockmix_r1")
+pub fn ct_scrypt_blockmix_r1(src: [u8], mut dst: [u8]) -> u64 {
+    assert src.len == 128u64 && dst.len == 128u64
+    std.crypto.internal.scrypt_blockmix_r1_into(src, mut dst)
+    1u64
+}
+
+/// RFC 7914 §4 `scryptBlockMix` at `r = 2`: 256-byte secret input, 256-byte output.
+@export("ct_scrypt_blockmix_r2")
+pub fn ct_scrypt_blockmix_r2(src: [u8], mut dst: [u8]) -> u64 {
+    assert src.len == 256u64 && dst.len == 256u64
+    std.crypto.internal.scrypt_blockmix_r2_into(src, mut dst)
+    1u64
+}

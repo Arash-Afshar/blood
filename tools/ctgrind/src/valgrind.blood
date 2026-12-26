@@ -38,6 +38,8 @@ priv enum KnownSuiteId {
     TlsEcdsaSign,
     TlsRsaPss,
     TlsRecordOpen,
+    ScryptRomix,
+    Argon2Fill,
 }
 
 priv struct KnownLeakSpec {
@@ -61,11 +63,11 @@ priv struct KnownLeakResult {
     priv log_path: str,
 }
 
-/// Tracked pre-existing `pkg/tls` paths that cannot yet pass strictly 0-error Valgrind without
+/// Tracked pre-existing paths that cannot yet pass strictly 0-error Valgrind without
 /// production declassification hooks or constant-time fixes. Run only when `--include-known-leaks`
 /// is passed; crashes, assertion failures, missing stdout markers, unexpected error kinds,
 /// unexpected stack frames, suppressions, or count increases still fail the run.
-priv const KNOWN_LEAKS: [KnownLeakSpec; 4] = [
+priv const KNOWN_LEAKS: [KnownLeakSpec; 6] = [
     KnownLeakSpec {
         id: .TlsEcMul,
         name: "tls-ec-mul",
@@ -105,6 +107,26 @@ priv const KNOWN_LEAKS: [KnownLeakSpec; 4] = [
         max_contexts: 81,
         location: "pkg/tls/record.blood (HalfConn.open for AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305); std/crypto/{aes_gcm,chacha20_poly1305}.blood via AeadKey.open; std/bytes.blood via HalfConn.open/copy_open_output",
         root_cause: "single-bit AEAD tag checks, post-auth padding-index decode/truncation, and post-audit copy_open_output reads; 0 errors in rec_last_nonzero",
+    },
+    KnownLeakSpec {
+        id: .ScryptRomix,
+        name: "scrypt-romix",
+        arg: "--known-scrypt-romix",
+        marker: "ctgrind: known scrypt-romix done",
+        max_errors: 2566,
+        max_contexts: 44,
+        location: "std/crypto/scrypt.blood (scrypt_romix lines marked ctgrind:allow(scrypt_v_*); LTO may fold romix into scrypt_core/scrypt_into)",
+        root_cause: "RFC 7914 scryptROMix indexes V at a password-derived j; accepted cache-timing channel. Any leak on another scrypt_romix line, in Salsa20/8, BlockMix, or PBKDF2-HMAC-SHA256, is a bug, not a cap.",
+    },
+    KnownLeakSpec {
+        id: .Argon2Fill,
+        name: "argon2-fill",
+        arg: "--known-argon2-fill",
+        marker: "ctgrind: known argon2-fill done",
+        max_errors: 858,
+        max_contexts: 24,
+        location: "std/crypto/argon2.blood (lines marked ctgrind:allow(argon2_*) in a2_compress_mem and a2_row_pass4)",
+        root_cause: "RFC 9106 Argon2d and Argon2id (after pass 0 slices 0–1) index mem[ref] from previous block data; accepted cache-timing channel. Branches are admitted only on the reference-block bounds checks, addresses only on its loads. Argon2i is fail-closed with no cap. Any other leak in the index arithmetic, row or column pass, H0, H', BLAKE2b, or a2_mod_u64 is a bug, not a cap.",
     },
 ]
 
@@ -637,7 +659,72 @@ priv fn match_known_rule(id: KnownSuiteId, headline: str, at_frame: str, by: [st
                 .None
             }
         }
+        .ScryptRomix => {
+            for i in 0u64..3u64 {
+                let site = SCRYPT_SITES[i]
+                if kdf_frame_at(at_frame, site.fn_name, "scrypt.blood", anchors.kdf.scrypt[i], scrypt_romix_in_by(by)) {
+                    return kdf_site_rule(site, i, is_cond, is_use8)
+                }
+            }
+            .None
+        }
+        .Argon2Fill => {
+            for i in 0u64..3u64 {
+                let site = ARGON2_SITES[i]
+                if kdf_frame_at(at_frame, site.fn_name, "argon2.blood", anchors.kdf.argon2[i], argon2_run_in_by(by)) {
+                    return kdf_site_rule(site, i, is_cond, is_use8)
+                }
+            }
+            .None
+        }
     }
+}
+
+/// Offset separating a site's address-use rule from its branch rule in the 32 rule counters.
+priv const KDF_USE8_RULE_BASE: u64 = 16
+
+/// Rule and context cap for one error kind at an anchored KDF site; `.None` when the site does not
+/// admit that kind.
+priv fn kdf_site_rule(site: KdfSite, idx: u64, is_cond: bool, is_use8: bool) -> Option<(u64, u64)> {
+    if is_cond && site.cond_cap > 0 { return .Some((idx, site.cond_cap)) }
+    if is_use8 && site.use8_cap > 0 { return .Some((KDF_USE8_RULE_BASE + idx, site.use8_cap)) }
+    .None
+}
+
+/// True when `at_frame` is exactly `want_file:line_no`, either in the named `std.crypto` function
+/// or inlined below an expected KDF caller. A zero `line_no` (unresolved anchor) never matches.
+priv fn kdf_frame_at(at_frame: str, fn_name: str, want_file: str, line_no: u64, inlined_ok: bool) -> bool {
+    if line_no == 0 { return false }
+    match std_frame_line(at_frame, "std.crypto.$fn_name", want_file) {
+        .Some(line) => line == line_no
+        .None => inlined_ok && frame_is_inlined_at(at_frame, want_file, line_no)
+    }
+}
+
+priv fn std_frame_line(frame: str, sym: str, want_file: str) -> Option<u64> {
+    if !frame_is_std(frame, sym, want_file) { return .None }
+    let n = frame.len()
+    let sp = std.text.find_byte_in(frame, 0, n, ' ')
+    if sp == 0 || sp + 1 >= n { return .None }
+    frame_file_line(frame, sp, want_file)
+}
+
+priv fn argon2_run_in_by(by: [str]) -> bool {
+    for f in by {
+        if frame_is_std(f, "std.crypto.a2_run_with_mem", "argon2.blood") { return true }
+        if frame_is_std(f, "std.crypto.a2_core", "argon2.blood") { return true }
+        if frame_is_std(f, "std.crypto.argon2_into", "argon2.blood") { return true }
+    }
+    false
+}
+
+priv fn scrypt_romix_in_by(by: [str]) -> bool {
+    for f in by {
+        if frame_is_std(f, "std.crypto.scrypt_romix", "scrypt.blood") { return true }
+        if frame_is_std(f, "std.crypto.scrypt_core", "scrypt.blood") { return true }
+        if frame_is_std(f, "std.crypto.scrypt_into", "scrypt.blood") { return true }
+    }
+    false
 }
 
 @derive(Copy)
@@ -690,7 +777,7 @@ priv fn check_known_context(
     at_frame: str,
     by: [str],
     anchors: KnownAnchors,
-    mut counts: [u64; 16],
+    mut counts: [u64; 32],
     mut rec_sites: RecordOpenSites,
 ) -> str {
     match match_known_rule(spec.id, headline, at_frame, by, anchors) {
@@ -740,7 +827,7 @@ priv fn scan_vg_records(log: str, want_contexts: u64, check_known: bool, spec: K
     let cur_head = ""
     let cur_at = ""
     let cur_by: Vec<str> = []
-    let rule_counts: [u64; 16] = [0; 16]
+    let rule_counts: [u64; 32] = [0; 32]
     let rec_sites = empty_record_open_sites()
     let n = log.len()
     let pos: u64 = 0

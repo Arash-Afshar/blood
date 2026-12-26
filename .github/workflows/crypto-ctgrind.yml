@@ -54,13 +54,20 @@ permissions:
   contents: read
 
 concurrency:
-  group: crypto-ctgrind-${{ github.event_name }}-${{ github.ref }}-${{ inputs.blood_cpu || 'x86-64-v3' }}-${{ inputs.blood_lto || 'off' }}
+  group: crypto-ctgrind-${{ github.event_name }}-${{ github.ref }}-${{ inputs.blood_cpu || 'all' }}-${{ inputs.blood_lto || 'all' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ctgrind:
+    name: ctgrind (${{ matrix.cpu }}, lto=${{ matrix.lto }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        # Same six cells as the release gate; a manual run picks one.
+        cpu: ${{ fromJSON(inputs.blood_cpu && format('["{0}"]', inputs.blood_cpu) || '["x86-64-v3", "generic"]') }}
+        lto: ${{ fromJSON(inputs.blood_lto && format('["{0}"]', inputs.blood_lto) || '["off", "thin", "full"]') }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -96,8 +103,8 @@ jobs:
       - name: Run ctgrind
         id: ctgrind
         env:
-          BLOOD_CPU: ${{ inputs.blood_cpu || 'x86-64-v3' }}
-          BLOOD_LTO: ${{ inputs.blood_lto || 'off' }}
+          BLOOD_CPU: ${{ matrix.cpu }}
+          BLOOD_LTO: ${{ matrix.lto }}
         run: |
           "$RUNNER_TEMP/ctgrind" --root "$GITHUB_WORKSPACE" --out "$RUNNER_TEMP/ctgrind-logs" --cpu "$BLOOD_CPU" --lto "$BLOOD_LTO" --include-known-leaks --arm64-div
       - name: Write job summary
@@ -117,7 +124,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: crypto-ctgrind-logs
+          name: crypto-ctgrind-logs-${{ matrix.cpu }}-${{ matrix.lto }}
           path: ${{ runner.temp }}/ctgrind-logs
           if-no-files-found: ${{ steps.ctgrind.outcome == 'success' && 'error' || 'warn' }}
           retention-days: 14

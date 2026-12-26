@@ -180,6 +180,54 @@ priv enum A2WriteMode {
     Xor,
 }
 
+/// `1` when `a >= b`, else `0`, with no branch (for secret `a`).
+@inline(always)
+priv fn a2_ct_geq_u64(a: u64, b: u64) -> u64 {
+    let diff: u64 = a.wrapping_sub(b)
+    ct_is_zero_u64(ct_borrow_u64(a, b, diff))
+}
+
+/// Floor-divides public `num` by public `den` (`den >= 1`) with a 64-step restoring loop so the
+/// ctgrind objdump gate never sees an integer `div`/`idiv` in `std.crypto` Argon2 symbols.
+/// `num` and `den` are public (memory and lane counts); the compare may branch.
+@inline(always)
+priv fn a2_div_u64(num: u64, den: u64) -> u64 {
+    let q: u64 = 0
+    let r: u64 = 0
+    for i in 0u64..64u64 {
+        let bit: u64 = 63u64 - i
+        let r2: u64 = (r << 1u64) | ((num >> bit) & 1u64)
+        if r2 >= den {
+            r = r2 - den
+            q = q | (1u64 << bit)
+        } else {
+            r = r2
+        }
+    }
+    q
+}
+
+/// Public reciprocal `floor((2^64 - 1) / den)` of a public `den >= 1` for [[a2_mod_u64]].
+@inline(always)
+priv fn a2_mod_recip(den: u64) -> u64 {
+    a2_div_u64(0xffff_ffff_ffff_ffffu64, den)
+}
+
+/// `num mod den` for a possibly secret `num` and a public `den >= 1`, where `recip` is
+/// [[a2_mod_recip]] of `den`. Uses one high multiply and one [[ct_select_u64]] correction, with
+/// no loop, branch, or `div`/`idiv`.
+///
+/// `recip * den` lies in `2^64 - den ..= 2^64 - 1`, so `q = floor(num * recip / 2^64)` is either
+/// `floor(num / den)` or one less. The candidate `num - q * den` is therefore below `2 * den`
+/// and needs at most one subtraction. The candidate never exceeds `num`,
+/// so it does not overflow even when `2 * den` does.
+@inline(always)
+priv fn a2_mod_u64(num: u64, den: u64, recip: u64) -> u64 {
+    let q: u64 = num.mul_hi(recip)
+    let r: u64 = num.wrapping_sub(q.wrapping_mul(den))
+    ct_select_u64(a2_ct_geq_u64(r, den), r.wrapping_sub(den), r)
+}
+
 /// Validates RFC 9106 §3.1 byte lengths for password, salt, secret, associated data, and tag.
 priv fn a2_validate_lens(
     password_len: u64,
@@ -214,6 +262,38 @@ priv fn a2_b2b_into(data: [u8], mut out: [u8])
         .Err(Blake2bError.InvalidOutputLength) => { assert false }
         .Err(Blake2bError.InvalidKeyLength) => { assert false }
     }
+}
+
+/// RFC 9106 §3.2 `H_0`: 64-byte unkeyed BLAKE2b of the parameter preamble and inputs.
+/// Lengths, `params`, and `tag_len` are public.
+priv fn a2_h0_into(
+    password: [u8],
+    salt: [u8],
+    secret: [u8],
+    associated_data: [u8],
+    params: Argon2Params,
+    tag_len: u32,
+    mut out: [u8],
+) requires out.len == 64 {
+    let tmp4: [u8; 4] = [0u8; 4]
+    defer std.mem.volatile_zero(mut tmp4)
+    let h0_hash: Blake2b = Blake2b.new()
+    defer h0_hash.wipe()
+    a2_feed_u32(mut h0_hash, mut tmp4, params.parallelism)
+    a2_feed_u32(mut h0_hash, mut tmp4, tag_len)
+    a2_feed_u32(mut h0_hash, mut tmp4, params.mem_kib)
+    a2_feed_u32(mut h0_hash, mut tmp4, params.iterations)
+    a2_feed_u32(mut h0_hash, mut tmp4, ARGON2_VERSION_13)
+    a2_feed_u32(mut h0_hash, mut tmp4, params.variant.type_id())
+    a2_feed_u32(mut h0_hash, mut tmp4, password.len().to_u32())
+    h0_hash.update(password)
+    a2_feed_u32(mut h0_hash, mut tmp4, salt.len().to_u32())
+    h0_hash.update(salt)
+    a2_feed_u32(mut h0_hash, mut tmp4, secret.len().to_u32())
+    h0_hash.update(secret)
+    a2_feed_u32(mut h0_hash, mut tmp4, associated_data.len().to_u32())
+    h0_hash.update(associated_data)
+    h0_hash.finish_into_wipe(mut out)
 }
 
 /// Copies `n_words` little-endian `u64` words from `src` into `mem[dst_off..dst_off + n_words]`.
@@ -412,10 +492,10 @@ priv fn a2_next_addresses(
 /// each vector load/store resolves without per-lane bounds branches.
 @inline(always)
 priv fn a2_row_pass4(pb: [u64], rb: [u64], mut r: [u64; 128], mut z: [u64; 128], mask32: simd<u64, 4>)
-    requires pb.len == ARGON2_BLOCK_WORDS && rb.len == ARGON2_BLOCK_WORDS {
+    requires pb.len == ARGON2_BLOCK_WORDS && rb.len == ARGON2_BLOCK_WORDS { // ctgrind:allow(argon2_row_len)
     for row in 0u64..8u64 {
         let s: u64 = (row & 7u64) << 4u64
-        let r0: simd<u64, 4> = a2_u64x4_load_slice(pb, s) ^ a2_u64x4_load_slice(rb, s)
+        let r0: simd<u64, 4> = a2_u64x4_load_slice(pb, s) ^ a2_u64x4_load_slice(rb, s) // ctgrind:allow(argon2_row_load)
         let r1: simd<u64, 4> = a2_u64x4_load_slice(pb, s + 4u64) ^ a2_u64x4_load_slice(rb, s + 4u64)
         let r2: simd<u64, 4> = a2_u64x4_load_slice(pb, s + 8u64) ^ a2_u64x4_load_slice(rb, s + 8u64)
         let r3: simd<u64, 4> = a2_u64x4_load_slice(pb, s + 12u64) ^ a2_u64x4_load_slice(rb, s + 12u64)
@@ -458,12 +538,14 @@ priv fn a2_compress_mem(
     mut r: [u64; 128],
     mut z: [u64; 128],
 ) requires prev_off <= mem.len && mem.len - prev_off >= ARGON2_BLOCK_WORDS
-    && ref_off <= mem.len && mem.len - ref_off >= ARGON2_BLOCK_WORDS
     && dst_off <= mem.len && mem.len - dst_off >= ARGON2_BLOCK_WORDS {
+    // `ref_off` is secret for Argon2d/Argon2id. It has no `requires`, but the slice below still
+    // bounds-checks it. That check branches on the secret and always passes for a valid `ref_off`,
+    // so the branch direction is fixed; the load address is the accepted Argon2 leak.
     let mask32: simd<u64, 4> = s5_u64x4_splat(0xffff_ffffu64)
     a2_row_pass4(
         mem[prev_off..prev_off + ARGON2_BLOCK_WORDS],
-        mem[ref_off..ref_off + ARGON2_BLOCK_WORDS],
+        mem[ref_off..ref_off + ARGON2_BLOCK_WORDS], // ctgrind:allow(argon2_ref_slice)
         mut r,
         mut z,
         mask32,
@@ -471,8 +553,84 @@ priv fn a2_compress_mem(
     a2_col_pass4(mut mem[dst_off..dst_off + ARGON2_BLOCK_WORDS], z, r, mode, mask32)
 }
 
+/// RFC 9106 §3.5 compression `G(X, Y)` on two 1024-byte blocks.
+///
+/// Fixed-size, fixed-address kernel for BINSEC/Rel (`tools/binsec`); lengths are public.
+pub fn std.crypto.internal.argon2_g_into(x: [u8], y: [u8], mut out: [u8])
+    requires x.len == ARGON2_BLOCK_BYTES && y.len == ARGON2_BLOCK_BYTES && out.len == ARGON2_BLOCK_BYTES {
+    let mem: [u64; 384] = [0u64; 384]
+    defer std.mem.volatile_zero_slice(mut mem)
+    a2_load_words_le(x, mut mem, 0u64, ARGON2_BLOCK_WORDS)
+    a2_load_words_le(y, mut mem, ARGON2_BLOCK_WORDS, ARGON2_BLOCK_WORDS)
+    let r: [u64; 128] = [0u64; 128]
+    defer std.mem.volatile_zero_slice(mut r)
+    let z: [u64; 128] = [0u64; 128]
+    defer std.mem.volatile_zero_slice(mut z)
+    a2_compress_mem(
+        mut mem,
+        0u64,
+        ARGON2_BLOCK_WORDS,
+        ARGON2_BLOCK_WORDS * 2u64,
+        A2WriteMode.Overwrite,
+        mut r,
+        mut z,
+    )
+    for i in 0u64..ARGON2_BLOCK_WORDS {
+        std.bytes.store_u64_le_slice(mut out, i * 8u64, mem[ARGON2_BLOCK_WORDS * 2u64 + i])
+    }
+}
+
+/// RFC 9106 §3.2 `H_0` (64-byte BLAKE2b of the parameter preamble and inputs).
+///
+/// Lengths, `params`, and `tag_len` are public. Used as a BINSEC/Rel kernel (`tools/binsec`).
+pub fn std.crypto.internal.argon2_h0_into(
+    password: [u8],
+    salt: [u8],
+    secret: [u8],
+    associated_data: [u8],
+    params: Argon2Params,
+    tag_len: u32,
+    mut out: [u8],
+) requires out.len == 64 {
+    a2_h0_into(password, salt, secret, associated_data, params, tag_len, mut out)
+}
+
+/// RFC 9106 §3.3 `H'(C)` on a 1024-byte block `C`.
+///
+/// Output length is public. Used as a BINSEC/Rel kernel (`tools/binsec`).
+pub fn std.crypto.internal.argon2_h_prime_into(block: [u8], mut out: [u8])
+    requires block.len == ARGON2_BLOCK_BYTES
+        && out.len >= ARGON2_MIN_TAG_LEN
+        && out.len <= ARGON2_MAX_TAG_LEN {
+    let c_buf: [u8; 1028] = [0u8; 1028]
+    defer std.mem.volatile_zero(mut c_buf)
+    std.bytes.store_u32_le_slice(mut c_buf, 0, out.len().to_u32())
+    let _ = std.slice.copy_bytes(mut c_buf[4..1028], block)
+    let v_prev: [u8; 64] = [0u8; 64]
+    defer std.mem.volatile_zero(mut v_prev)
+    let v_cur: [u8; 64] = [0u8; 64]
+    defer std.mem.volatile_zero(mut v_cur)
+    a2_h_prime_final(c_buf, mut v_prev, mut v_cur, mut out)
+}
+
+/// Branchless `num mod den` (`den >= 1`) for a secret `num` and public `den`.
+///
+/// Writes the little-endian remainder into `out`. Used as a BINSEC/Rel kernel (`tools/binsec`).
+/// Valgrind flags `ct_select`/`cmov` here; that is not an accepted `--known-argon2-fill` leak.
+pub fn std.crypto.internal.argon2_mod_u64_into(num_le: [u8], den: u64, mut out: [u8])
+    requires num_le.len == 8 && out.len == 8 && den >= 1 {
+    let num: u64 = std.bytes.load_u64_le(num_le, 0)
+    std.bytes.store_u64_le_slice(mut out, 0, a2_mod_u64(num, den, a2_mod_recip(den)))
+}
+
 /// Maps `j1` (low 32 bits of the pseudorandom value) into a reference column index in
 /// `0..lane_len` for the current `(pass, slice, index, lane)` position (RFC 9106 §3.4.2).
+/// `pass`/`slice`/`index`/`segment_len`/`lane_len`/`lane` are public. `j1` and `ref_lane`
+/// may be secret; same-lane and wrap use [[ct_select_u64]] (no branch on `j1` or `ref_lane`).
+///
+/// Arithmetic on secret values uses `wrapping_*`, because a checked operation branches on its
+/// overflow flag. None of it can wrap: `j1 < 2^32` and `1 <= ref_area < lane_len < 2^32`, so both
+/// products fit in 64 bits, `rel_pos < ref_area`, and `sum < 2 * lane_len`.
 @inline
 priv fn a2_index_alpha(
     pass: u64,
@@ -484,33 +642,30 @@ priv fn a2_index_alpha(
     ref_lane: u64,
     j1: u64,
 ) -> u64 {
-    let same_lane: bool = lane == ref_lane
+    let same_lane: u64 = ct_is_zero_u64(lane ^ ref_lane)
     let ref_area: u64 = if pass == 0u64 {
         if slice == 0u64 {
             index - 1u64
-        } else if same_lane {
-            slice * segment_len + index - 1u64
-        } else if index == 0u64 {
-            slice * segment_len - 1u64
         } else {
-            slice * segment_len
+            let same_v: u64 = slice * segment_len + index - 1u64
+            let other_v: u64 = if index == 0u64 { slice * segment_len - 1u64 } else { slice * segment_len }
+            ct_select_u64(same_lane, same_v, other_v)
         }
-    } else if same_lane {
-        lane_len - segment_len + index - 1u64
-    } else if index == 0u64 {
-        lane_len - segment_len - 1u64
     } else {
-        lane_len - segment_len
+        let same_v: u64 = lane_len - segment_len + index - 1u64
+        let other_v: u64 = if index == 0u64 { lane_len - segment_len - 1u64 } else { lane_len - segment_len }
+        ct_select_u64(same_lane, same_v, other_v)
     }
-    let rel_sq: u64 = (j1 * j1) >> 32u64
-    let rel_pos: u64 = ref_area - 1u64 - ((ref_area * rel_sq) >> 32u64)
+    let rel_sq: u64 = j1.wrapping_mul(j1) >> 32u64
+    let rel_pos: u64 = ref_area.wrapping_sub(1u64).wrapping_sub(ref_area.wrapping_mul(rel_sq) >> 32u64)
     let start_pos: u64 = if pass != 0u64 && slice != 3u64 {
         (slice + 1u64) * segment_len
     } else {
         0u64
     }
-    let sum: u64 = start_pos + rel_pos
-    if sum >= lane_len { sum - lane_len } else { sum }
+    let sum: u64 = start_pos.wrapping_add(rel_pos)
+    let ge: u64 = a2_ct_geq_u64(sum, lane_len)
+    ct_select_u64(ge, sum.wrapping_sub(lane_len), sum)
 }
 
 /// Runs the Argon2 seed, fill, and finalize phases over the caller-owned flat `mem` matrix.
@@ -527,36 +682,17 @@ priv fn a2_run_with_mem(
     mut out: [u8],
 ) {
     let p: u64 = params.parallelism.to_u64()
+    let p_recip: u64 = a2_mod_recip(p)
     let iterations: u64 = params.iterations.to_u64()
     let variant_id: u32 = params.variant.type_id()
     let variant_id_u64: u64 = variant_id.to_u64()
     let out_len_u32: u32 = out.len().to_u32()
 
-    let tmp4: [u8; 4] = [0u8; 4]
-    defer std.mem.volatile_zero(mut tmp4)
-
     // seed76 = LE32(1024) || H_0 (64 bytes) || LE32(col) || LE32(lane)
     let seed76: [u8; 76] = [0u8; 76]
     defer std.mem.volatile_zero(mut seed76)
     std.bytes.store_u32_le_slice(mut seed76, 0, ARGON2_BLOCK_BYTES.to_u32())
-
-    let h0_hash: Blake2b = Blake2b.new()
-    defer h0_hash.wipe()
-    a2_feed_u32(mut h0_hash, mut tmp4, params.parallelism)
-    a2_feed_u32(mut h0_hash, mut tmp4, out_len_u32)
-    a2_feed_u32(mut h0_hash, mut tmp4, params.mem_kib)
-    a2_feed_u32(mut h0_hash, mut tmp4, params.iterations)
-    a2_feed_u32(mut h0_hash, mut tmp4, ARGON2_VERSION_13)
-    a2_feed_u32(mut h0_hash, mut tmp4, variant_id)
-    a2_feed_u32(mut h0_hash, mut tmp4, password.len().to_u32())
-    h0_hash.update(password)
-    a2_feed_u32(mut h0_hash, mut tmp4, salt.len().to_u32())
-    h0_hash.update(salt)
-    a2_feed_u32(mut h0_hash, mut tmp4, secret.len().to_u32())
-    h0_hash.update(secret)
-    a2_feed_u32(mut h0_hash, mut tmp4, associated_data.len().to_u32())
-    h0_hash.update(associated_data)
-    h0_hash.finish_into_wipe(mut seed76[4..68])
+    a2_h0_into(password, salt, secret, associated_data, params, out_len_u32, mut seed76[4..68])
 
     let v_prev: [u8; 64] = [0u8; 64]
     defer std.mem.volatile_zero(mut v_prev)
@@ -628,7 +764,7 @@ priv fn a2_run_with_mem(
                     }
                     let j1: u64 = pseudo_rand & 0xffff_ffffu64
                     let j2: u64 = pseudo_rand >> 32u64
-                    let ref_lane: u64 = if is_first_segment { lane } else if p == 1u64 { 0u64 } else { j2 % p }
+                    let ref_lane: u64 = if is_first_segment { lane } else if p == 1u64 { 0u64 } else { a2_mod_u64(j2, p, p_recip) }
                     let ref_col: u64 = a2_index_alpha(
                         pass,
                         slice,
@@ -639,7 +775,9 @@ priv fn a2_run_with_mem(
                         ref_lane,
                         j1,
                     )
-                    let ref_off: u64 = (ref_lane * lane_len + ref_col) * ARGON2_BLOCK_WORDS
+                    // Secret, so `wrapping_*` avoids an overflow branch. It cannot wrap: the block index
+                    // is below `m_prime < 2^32`, and `a2_compress_mem` still bounds-checks the slice.
+                    let ref_off: u64 = ref_lane.wrapping_mul(lane_len).wrapping_add(ref_col).wrapping_mul(ARGON2_BLOCK_WORDS)
                     let dst_off: u64 = (lane_base + curr_col) * ARGON2_BLOCK_WORDS
                     a2_compress_mem(mut mem, prev_off, ref_off, dst_off, mode, mut r, mut z)
                 }
@@ -677,7 +815,7 @@ priv fn a2_core(
 ) {
     let p: u64 = params.parallelism.to_u64()
     let m: u64 = params.mem_kib.to_u64()
-    let segment_len: u64 = m / (4u64 * p)
+    let segment_len: u64 = a2_div_u64(m, 4u64 * p)
     let lane_len: u64 = segment_len * 4u64
     let m_prime: u64 = lane_len * p
     let total_words: u64 = m_prime * ARGON2_BLOCK_WORDS

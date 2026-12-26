@@ -1,0 +1,6 @@
+/// Standalone differential verifier for `std.crypto` KDFs against the OpenSSL CLI.
+Package {
+    name: "openssl_diff"
+    src: "src"
+    entry: "openssl_diff.main"
+}

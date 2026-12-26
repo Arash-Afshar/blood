@@ -375,7 +375,7 @@ verification only).
     push/PR in `.github/workflows/crypto-ctgrind.yml` (`generic`, `thin`, and `full` are manual
     `workflow_dispatch` only), and runs the 2×3 matrix `cpu: [x86-64-v3, generic]` ×
     `lto: [off, thin, full]` in `.github/workflows/compiler-release.yml` (so `generic`, `thin`,
-    and `full` are release-only, not run on push/PR). In the 33 fail-closed suites (including `aead`, `tls_aead`, and
+    and `full` are release-only, not run on push/PR). In the 35 fail-closed suites (including `aead`, `tls_aead`, and
     `tls_record`), only key setup and `*_seal` run with poisoned secrets; `aes_gcm_open`,
     `chacha20_poly1305_open`, and `HalfConn.open` run with unpoisoned keys for functional
     round-trip and tampered-tag checks only. Poisoned-secret `HalfConn.open` runs only inside the
@@ -600,17 +600,17 @@ cat "$tmp/out/summary.md"
 ### 4.4 Valgrind `ctgrind` (`tools/ctgrind`, Linux x86-64)
 
 Matches `.github/workflows/crypto-ctgrind.yml` and `tools/ctgrind/README.md`. Requires `valgrind`
-(with `/usr/include/valgrind/memcheck.h`), `clang`, `ld.lld`, and `objdump`. PR/push CI runs
-`x86-64-v3` with `lto=off` (`generic`, `thin`, and `full` are manual `workflow_dispatch` options
-only); `.github/workflows/compiler-release.yml` runs the 2×3 matrix `cpu: [x86-64-v3, generic]` ×
-`lto: [off, thin, full]`.
+(with `/usr/include/valgrind/memcheck.h`), `clang`, `ld.lld`, and `objdump`. PR/push CI and
+`.github/workflows/compiler-release.yml` both run the 2×3 matrix `cpu: [x86-64-v3, generic]` ×
+`lto: [off, thin, full]`; `workflow_dispatch` runs one selected pair.
 
-The driver runs 33 fail-closed suites (in which `aes_gcm_open`, `chacha20_poly1305_open`, and
+The driver runs 35 fail-closed suites (in which `aes_gcm_open`, `chacha20_poly1305_open`, and
 `HalfConn.open` run with unpoisoned keys for functional checks only, while key setup and `*_seal`
 run with poisoned secrets), 2 negative controls, a zero-tolerance `objdump -d` integer `div`/`idiv`
 gate on `x86-64` (plus `udiv`/`sdiv` on `aarch64-unknown-linux-gnu` with `--arm64-div`) across
-`std.crypto`, `std.Redacted`, `tls`, and `ctgrind_harness`, and (with `--include-known-leaks`) 4
-tracked capped suites. Because `ctgrind` does not latch
+`std.crypto`, `std.Redacted`, `tls`, and `ctgrind_harness`, and (with `--include-known-leaks`) 6
+tracked capped suites (4 `pkg/tls` below, plus `--known-scrypt-romix` and `--known-argon2-fill`).
+Because `ctgrind` does not latch
 `__blood_cpuid_*`, it executes whichever AES-NI/PCLMULQDQ path Valgrind exposes on the runner CPU
 rather than forcing both software and hardware paths independently.
 
@@ -621,7 +621,7 @@ rather than forcing both software and hardware paths independently.
 | `tls-rsa-pss` | 56 / 46 | Load-time `rsa_private_validate` and `mont_n0inv` `requires`; sign-time cached Montgomery inverse and Bellcore CRT fault check |
 | `tls-record-open` | 1590 / 81 | Poisoned `HalfConn.open` for all three suites (`Aes128GcmSha256`, `Aes256GcmSha384`, `ChaCha20Poly1305Sha256`, plus a 1,420 B stitched ChaCha20-Poly1305 record): single-bit AEAD tag checks, post-auth padding-index decode/truncation, `copy_open_output` reads |
 
-Inspect the raw Valgrind logs directly for all 4 capped suites: even alongside per-rule context and
+Inspect the raw Valgrind logs directly for the 4 `pkg/tls` capped suites: even alongside per-rule context and
 symbol/file baseline checks, error-count caps can mask a newly introduced leak if an unrelated
 finding drops. Copy `"$tmp/logs"` before the shell exits to retain those logs:
 

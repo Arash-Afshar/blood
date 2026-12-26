@@ -1,0 +1,103 @@
+/// Constant-time BINSEC/Rel wrappers for Argon2 compression `G`, seed `H_0`,
+/// and `H'`. Secret input, public lengths and parameters, fixed addresses.
+/// Argon2d/Argon2id `fill_memory` indexing is out of scope (accepted leak).
+namespace binsec_harness;
+
+/// RFC 9106 §3.5 `G(X, Y)`: two 1024-byte secret blocks, 1024-byte output.
+@export("ct_argon2_g")
+pub fn ct_argon2_g(x: [u8], y: [u8], mut out: [u8]) -> u64 {
+    assert x.len == 1024u64 && y.len == 1024u64 && out.len == 1024u64
+    std.crypto.internal.argon2_g_into(x, y, mut out)
+    1u64
+}
+
+/// RFC 9106 §3.2 `H_0`: 8-byte secret password, 8-byte public salt, 64-byte output.
+/// Public params: Argon2i, `mem_kib = 8`, `t = 1`, `p = 1`, tag 32.
+@export("ct_argon2_h0")
+pub fn ct_argon2_h0(password: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert password.len == 8u64 && salt.len == 8u64 && out.len == 64u64
+    let params: std.crypto.Argon2Params = std.crypto.Argon2Params {
+        mem_kib: 8u32,
+        iterations: 1u32,
+        parallelism: 1u32,
+        variant: std.crypto.Argon2Variant.Argon2i,
+    }
+    std.crypto.internal.argon2_h0_into(password, salt, b"", b"", params, 32u32, mut out)
+    1u64
+}
+
+/// RFC 9106 §3.3 `H'(C)`: 1024-byte secret block, public 32-byte tag.
+@export("ct_argon2_h_prime")
+pub fn ct_argon2_h_prime(block: [u8], mut out: [u8]) -> u64 {
+    assert block.len == 1024u64 && out.len == 32u64
+    std.crypto.internal.argon2_h_prime_into(block, mut out)
+    1u64
+}
+
+/// RFC 9106 §3.3 `H'(C)` long path: 1024-byte secret block, public 96-byte tag.
+@export("ct_argon2_h_prime_96")
+pub fn ct_argon2_h_prime_96(block: [u8], mut out: [u8]) -> u64 {
+    assert block.len == 1024u64 && out.len == 96u64
+    std.crypto.internal.argon2_h_prime_into(block, mut out)
+    1u64
+}
+
+/// RFC 9106 §3.3 `H'(C)` long path: 1024-byte secret block, public 128-byte tag.
+@export("ct_argon2_h_prime_128")
+pub fn ct_argon2_h_prime_128(block: [u8], mut out: [u8]) -> u64 {
+    assert block.len == 1024u64 && out.len == 128u64
+    std.crypto.internal.argon2_h_prime_into(block, mut out)
+    1u64
+}
+
+/// RFC 9106 §3.2 `H_0` with packed secret `K`: 16-byte secret (`password || K`), 8-byte public salt.
+@export("ct_argon2_h0_k")
+pub fn ct_argon2_h0_k(packed: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert packed.len == 16u64 && salt.len == 8u64 && out.len == 64u64
+    let params: std.crypto.Argon2Params = std.crypto.Argon2Params {
+        mem_kib: 8u32,
+        iterations: 1u32,
+        parallelism: 1u32,
+        variant: std.crypto.Argon2Variant.Argon2i,
+    }
+    std.crypto.internal.argon2_h0_into(packed[0..8], salt, packed[8..16], b"", params, 32u32, mut out)
+    1u64
+}
+
+/// RFC 9106 §3.2 `H_0` with packed secret associated data `X`: 16-byte secret (`password || X`), 8-byte public salt.
+@export("ct_argon2_h0_ad")
+pub fn ct_argon2_h0_ad(packed: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert packed.len == 16u64 && salt.len == 8u64 && out.len == 64u64
+    let params: std.crypto.Argon2Params = std.crypto.Argon2Params {
+        mem_kib: 8u32,
+        iterations: 1u32,
+        parallelism: 1u32,
+        variant: std.crypto.Argon2Variant.Argon2i,
+    }
+    std.crypto.internal.argon2_h0_into(packed[0..8], salt, b"", packed[8..16], params, 32u32, mut out)
+    1u64
+}
+
+/// Branchless `j2 mod p` for secret `j2` (8-byte LE) and public `p = 2`.
+@export("ct_argon2_mod_u64")
+pub fn ct_argon2_mod_u64(num_le: [u8], mut out: [u8]) -> u64 {
+    assert num_le.len == 8u64 && out.len == 8u64
+    std.crypto.internal.argon2_mod_u64_into(num_le, 2u64, mut out)
+    1u64
+}
+
+/// Branchless `j2 mod p` for secret `j2` (8-byte LE) and public `p = 3`.
+@export("ct_argon2_mod_u64_p3")
+pub fn ct_argon2_mod_u64_p3(num_le: [u8], mut out: [u8]) -> u64 {
+    assert num_le.len == 8u64 && out.len == 8u64
+    std.crypto.internal.argon2_mod_u64_into(num_le, 3u64, mut out)
+    1u64
+}
+
+/// Branchless `j2 mod p` for secret `j2` (8-byte LE) and public `p = 4`.
+@export("ct_argon2_mod_u64_p4")
+pub fn ct_argon2_mod_u64_p4(num_le: [u8], mut out: [u8]) -> u64 {
+    assert num_le.len == 8u64 && out.len == 8u64
+    std.crypto.internal.argon2_mod_u64_into(num_le, 4u64, mut out)
+    1u64
+}

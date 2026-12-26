@@ -1,0 +1,4 @@
+/// Opt-in workspace: keeps this verifier outside the compiler's bootstrap workspace.
+/// Build from a disposable workspace containing `std` and `tools/openssl-diff`
+/// (see `tools/openssl-diff/README.md`).
+Workspace { members: ["."] }

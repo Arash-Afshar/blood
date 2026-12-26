@@ -1084,6 +1084,55 @@ pub fn main() -> () {
     for i: u64 in 0..64 { h512_or = h512_or | hmac512_out[i] }
     assert h512_or != 0u8
 
+    // PBKDF2: small fixed iteration counts; secret password, public salt.
+    let pbkdf2_out: [u8; 128] = [0u8; 128]
+    let pbkdf2_long: [u8; 140] = [0u8; 140]
+    assert ct_pbkdf2_sha1_c1(a[0..8], b[0..8], mut pbkdf2_out[0..20]) == 1u64
+    assert ct_pbkdf2_sha1_c3_40(a[0..8], b[0..8], mut pbkdf2_out[0..40]) == 1u64
+    assert ct_pbkdf2_sha1_long_c2(pbkdf2_long[0..80], b[0..8], mut pbkdf2_out[0..20]) == 1u64
+    assert ct_pbkdf2_sha256_c1(a[0..8], b[0..8], mut pbkdf2_out[0..32]) == 1u64
+    assert ct_pbkdf2_sha256_c3_64(a[0..8], b[0..8], mut pbkdf2_out[0..64]) == 1u64
+    assert ct_pbkdf2_sha256_key32_c2(a, b[0..8], mut pbkdf2_out[0..32]) == 1u64
+    assert ct_pbkdf2_sha256_long_c2(pbkdf2_long[0..80], b[0..8], mut pbkdf2_out[0..32]) == 1u64
+    assert ct_pbkdf2_sha512_c1(a[0..8], b[0..8], mut pbkdf2_out[0..64]) == 1u64
+    assert ct_pbkdf2_sha512_c3_128(a[0..8], b[0..8], mut pbkdf2_out[0..128]) == 1u64
+    assert ct_pbkdf2_sha512_key64_c2(pbkdf2_long[0..64], b[0..8], mut pbkdf2_out[0..64]) == 1u64
+    assert ct_pbkdf2_sha512_long_c2(pbkdf2_long[0..140], b[0..8], mut pbkdf2_out[0..64]) == 1u64
+
+    let salsa_blk: [u8; 64] = [0u8; 64]
+    let mix_src: [u8; 128] = [0u8; 128]
+    let mix_dst: [u8; 128] = [0u8; 128]
+    let mix2_src: [u8; 256] = [0u8; 256]
+    let mix2_dst: [u8; 256] = [0u8; 256]
+    assert ct_scrypt_salsa20_8(mut salsa_blk) == 1u64
+    assert ct_scrypt_blockmix_r1(mix_src, mut mix_dst) == 1u64
+    assert ct_scrypt_blockmix_r2(mix2_src, mut mix2_dst) == 1u64
+
+    let a2_x: [u8; 1024] = [0u8; 1024]
+    let a2_y: [u8; 1024] = [0u8; 1024]
+    let a2_g: [u8; 1024] = [0u8; 1024]
+    assert ct_argon2_g(a2_x, a2_y, mut a2_g) == 1u64
+    let a2_h0: [u8; 64] = [0u8; 64]
+    assert ct_argon2_h0(a[0..8], b[0..8], mut a2_h0) == 1u64
+    let a2_packed: [u8; 16] = [0u8; 16]
+    assert ct_argon2_h0_k(a2_packed, b[0..8], mut a2_h0) == 1u64
+    assert ct_argon2_h0_ad(a2_packed, b[0..8], mut a2_h0) == 1u64
+    let a2_mod: [u8; 8] = [5u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]
+    let a2_mod_out: [u8; 8] = [0u8; 8]
+    assert ct_argon2_mod_u64(a2_mod, mut a2_mod_out) == 1u64
+    assert a2_mod_out[0] == 1u8
+    assert ct_argon2_mod_u64_p3(a2_mod, mut a2_mod_out) == 1u64
+    assert a2_mod_out[0] == 2u8
+    assert ct_argon2_mod_u64_p4(a2_mod, mut a2_mod_out) == 1u64
+    assert a2_mod_out[0] == 1u8
+    let a2_hp: [u8; 32] = [0u8; 32]
+    assert ct_argon2_h_prime(a2_g, mut a2_hp) == 1u64
+    let a2_hp96: [u8; 96] = [0u8; 96]
+    assert ct_argon2_h_prime_96(a2_g, mut a2_hp96) == 1u64
+    let a2_hp128: [u8; 128] = [0u8; 128]
+    assert ct_argon2_h_prime_128(a2_g, mut a2_hp128) == 1u64
+
+
     assert ct_hkdf_sha256(a, b[0..24], mut hkdf_out) == 1u64
     let hkdf_or: u8 = 0u8
     for i: u64 in 0..32 { hkdf_or = hkdf_or | hkdf_out[i] }

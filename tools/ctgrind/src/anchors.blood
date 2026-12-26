@@ -39,10 +39,11 @@ priv fn empty_record_open_anchors() -> RecordOpenAnchors {
 priv struct KnownAnchors {
     priv rsa: RsaAnchors,
     priv rec_open: RecordOpenAnchors,
+    priv kdf: KdfAnchors,
 }
 
 priv fn empty_known_anchors() -> KnownAnchors {
-    KnownAnchors { rsa: empty_rsa_anchors(), rec_open: empty_record_open_anchors() }
+    KnownAnchors { rsa: empty_rsa_anchors(), rec_open: empty_record_open_anchors(), kdf: empty_kdf_anchors() }
 }
 
 
@@ -884,4 +885,105 @@ priv fn record_open_valid_call_slot(line_no: u64, a: RecordOpenAnchors) -> Optio
         if a.valid_call_lines[i] == line_no { return .Some(i) }
     }
     .None
+}
+
+/// One anchored KDF source line that uses the secret memory index. `fn_name` must enclose the
+/// anchor and `needle` must occur exactly once on its line. `cond_cap` and `use8_cap` bound the
+/// distinct Valgrind contexts of each error kind there; `0` admits none of that kind.
+///
+/// Each cap is the largest count CI measured across `x86-64-v3`/`generic` x `off`/`thin`/`full`.
+priv struct KdfSite {
+    priv id: str,
+    priv fn_name: str,
+    priv needle: str,
+    priv cond_cap: u64,
+    priv use8_cap: u64,
+}
+
+/// `argon2_into` calls with poisoned inputs in `audit_argon2_fill` (Argon2d and Argon2id at
+/// `p = 1` and `p = 2`, secret `K`, and `X`). One instruction yields at most one context per call,
+/// because a context is a distinct stack trace. Update the caps when adding a call.
+priv const ARGON2_POISONED_CALLS: u64 = 6
+
+/// `scrypt_into` calls with a poisoned password in `audit_scrypt_romix`; see
+/// [[ARGON2_POISONED_CALLS]].
+priv const SCRYPT_POISONED_CALLS: u64 = 4
+
+/// The bounds check on the secret slice, the inlined length contract, and the first load from the
+/// reference block. Memcheck reports only that load: the row's other three use the same address
+/// base, which it treats as defined after the first report. No other line may branch on or address
+/// memory with a secret.
+priv const ARGON2_SITES: [KdfSite; 3] = [
+    KdfSite { id: "argon2_ref_slice", fn_name: "a2_compress_mem", needle: "mem[ref_off..ref_off + ARGON2_BLOCK_WORDS]", cond_cap: 12, use8_cap: 0 },
+    KdfSite { id: "argon2_row_len", fn_name: "a2_row_pass4", needle: "rb.len == ARGON2_BLOCK_WORDS", cond_cap: 6, use8_cap: 0 },
+    KdfSite { id: "argon2_row_load", fn_name: "a2_row_pass4", needle: "a2_u64x4_load_slice(rb, s)", cond_cap: 0, use8_cap: 6 },
+]
+
+/// The `V[j]` offset, the vectorized XOR loop header (its trip count and alias checks depend on
+/// `j`; the compiler also attributes one `V[j]` load to it), and the XOR itself (bounds checks and
+/// loads).
+priv const SCRYPT_SITES: [KdfSite; 3] = [
+    KdfSite { id: "scrypt_v_off", fn_name: "scrypt_romix", needle: "j * block_words", cond_cap: 4, use8_cap: 0 },
+    KdfSite { id: "scrypt_v_loop", fn_name: "scrypt_romix", needle: "for k in 0u64..block_words", cond_cap: 16, use8_cap: 4 },
+    KdfSite { id: "scrypt_v_xor", fn_name: "scrypt_romix", needle: "v[v_off + k]", cond_cap: 8, use8_cap: 12 },
+]
+
+/// Resolved 1-based lines of [[ARGON2_SITES]] and [[SCRYPT_SITES]]. A zero line matches no frame
+/// (fail closed).
+@derive(Eq, Copy)
+priv struct KdfAnchors {
+    priv argon2: [u64; 3],
+    priv scrypt: [u64; 3],
+}
+
+priv fn empty_kdf_anchors() -> KdfAnchors {
+    KdfAnchors { argon2: [0; 3], scrypt: [0; 3] }
+}
+
+/// Finds the unique top-level `priv fn <fn_name>` span in `src`.
+priv fn find_fn_span(src: str, fn_name: str) -> Result<FnSpan, str> {
+    let n = src.len()
+    let pos: u64 = 0
+    let line_no: u64 = 0
+    let st = new_lex_state()
+    let tr = new_fn_tracker()
+    let code_buf = std.bytes.Bytes.with_capacity(256)
+    while pos < n {
+        line_no += 1
+        let nl = std.text.find_byte_in(src, pos, n, '\n')
+        let hi = if nl < n && nl > pos && src.byte(nl - 1) == '\r' { nl - 1 } else { nl }
+        let pre_depth = st.brace_depth
+        code_buf.clear()
+        let sc = scan_line_code(src[pos..hi], tr.active_open != 0, mut st, mut code_buf)
+        if st.saw_unsupported { return .Err("unsupported literal, control character, or interpolation near line $line_no") }
+        step_fn_tracker(mut tr, fn_name, line_no, pre_depth, sc, code_buf.view_of())?
+        pos = if nl < n { nl + 1 } else { n }
+    }
+    finish_fn_tracker(tr, fn_name)
+}
+
+/// Resolves one KDF anchor, requiring it to be unique, inside `site.fn_name` (its signature or
+/// body), and on the expected statement.
+priv fn resolve_kdf_site(src: str, site: KdfSite) -> Result<u64, str> {
+    let hit = find_anchor_hit(src, site.id)?
+    let span = find_fn_span(src, site.fn_name)?
+    if hit.line_no < span.sig_line || hit.line_no >= span.close_line {
+        return .Err("anchor ${site.id} (line ${hit.line_no}) must sit inside ${site.fn_name} (${span.sig_line}..${span.close_line})")
+    }
+    if code_count_token(hit.code.view_of(), site.needle) != 1 {
+        return .Err("anchor ${site.id} (line ${hit.line_no}) must mark `${site.needle}`")
+    }
+    .Ok(hit.line_no)
+}
+
+priv fn load_argon2_anchors(src: str) -> Result<[u64; 3], str> {
+    let lines: [u64; 3] = [0; 3]
+    for i in 0u64..3u64 { lines[i] = resolve_kdf_site(src, ARGON2_SITES[i])? }
+    .Ok(lines)
+}
+
+priv fn load_scrypt_anchors(src: str) -> Result<[u64; 3], str> {
+    let lines: [u64; 3] = [0; 3]
+    for i in 0u64..3u64 { lines[i] = resolve_kdf_site(src, SCRYPT_SITES[i])? }
+    .Ok(lines)
 }

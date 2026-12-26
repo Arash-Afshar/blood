@@ -14,7 +14,7 @@ namespace ctgrind;
 priv const ARM64_TARGET: str = "aarch64-unknown-linux-gnu"
 priv const DEFAULT_CPU: str = "x86-64-v3"
 priv const DEFAULT_LTO: str = "off"
-priv const PASS_BANNER: str = "ctgrind: PASS (33 suites)"
+priv const PASS_BANNER: str = "ctgrind: PASS (35 suites)"
 
 /// Driver for Valgrind ctgrind constant-time verification of std.crypto and pkg/tls.
 @derive(cli.Command)
@@ -642,6 +642,17 @@ priv fn run_valgrind_check(
     CheckResult { name: name.clone(), ok: true, detail: "exit $want_code", log_path: vg_log.clone() }
 }
 
+/// Reads a staged source file as UTF-8, or returns why it is unavailable.
+priv fn read_staged_src(path: str) -> Result<str, str> needs { std.sys.Fs } {
+    match (try std.sys.Fs.read(path)) {
+        .Ok(bytes) => match (try std.text.from_utf8(bytes)) {
+            .Ok(text) => .Ok(text),
+            .Err(_) => .Err("staged $path is not valid UTF-8"),
+        },
+        .Err(_) => .Err("failed to read staged $path"),
+    }
+}
+
 priv fn run_known_leak(
     spec: KnownLeakSpec,
     harness: str,
@@ -1200,7 +1211,7 @@ priv fn run(cfg: Config) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process,
         all_needles, PASS_BANNER, vg_env.clone(),
     )
     if !all.ok { overall_ok = false }
-    record(mut checks, "crypto-tls-all", all.ok, if all.ok { "exit 0 (33 suites, 0 Memcheck errors)" } else { all.detail.clone() }, all.log_path)
+    record(mut checks, "crypto-tls-all", all.ok, if all.ok { "exit 0 (35 suites, 0 Memcheck errors)" } else { all.detail.clone() }, all.log_path)
 
     if cfg.include_known_leaks {
         // Read the exact staged copy compiled into `harness_bin` so DWARF lines match anchors.
@@ -1258,7 +1269,24 @@ priv fn run(cfg: Config) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process,
                 empty_record_open_anchors()
             }
         }
-        let anchors = KnownAnchors { rsa: rsa_anchors, rec_open: rec_anchors }
+        let kdf_anchors = empty_kdf_anchors()
+        let argon2_anchor_err = ""
+        match read_staged_src("$ws/std/crypto/argon2.blood") {
+            .Ok(src) => match load_argon2_anchors(src) {
+                .Ok(lines) => { kdf_anchors.argon2 = lines }
+                .Err(msg) => { argon2_anchor_err = msg.clone() }
+            },
+            .Err(msg) => { argon2_anchor_err = msg.clone() }
+        }
+        let scrypt_anchor_err = ""
+        match read_staged_src("$ws/std/crypto/scrypt.blood") {
+            .Ok(src) => match load_scrypt_anchors(src) {
+                .Ok(lines) => { kdf_anchors.scrypt = lines }
+                .Err(msg) => { scrypt_anchor_err = msg.clone() }
+            },
+            .Err(msg) => { scrypt_anchor_err = msg.clone() }
+        }
+        let anchors = KnownAnchors { rsa: rsa_anchors, rec_open: rec_anchors, kdf: kdf_anchors }
         for i in 0u64..KNOWN_LEAKS.len() {
             let spec = KNOWN_LEAKS[i]
             let kr = if spec.id == .TlsRsaPss && anchor_err.len() > 0 {
@@ -1267,6 +1295,14 @@ priv fn run(cfg: Config) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process,
                 make_known_result(spec, .Failed, "", detail, "")
             } else if spec.id == .TlsRecordOpen && rec_anchor_err.len() > 0 {
                 let detail = "record-open anchors unavailable: $rec_anchor_err"
+                println("ctgrind: FAIL known-${spec.name} — $detail")
+                make_known_result(spec, .Failed, "", detail, "")
+            } else if spec.id == .Argon2Fill && argon2_anchor_err.len() > 0 {
+                let detail = "argon2 anchors unavailable: $argon2_anchor_err"
+                println("ctgrind: FAIL known-${spec.name} — $detail")
+                make_known_result(spec, .Failed, "", detail, "")
+            } else if spec.id == .ScryptRomix && scrypt_anchor_err.len() > 0 {
+                let detail = "scrypt anchors unavailable: $scrypt_anchor_err"
                 println("ctgrind: FAIL known-${spec.name} — $detail")
                 make_known_result(spec, .Failed, "", detail, "")
             } else {

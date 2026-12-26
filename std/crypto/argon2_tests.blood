@@ -69,6 +69,23 @@ test "argon2_into, argon2, argon2id_into, and argon2id agree and respect allocat
     assert std.enc.hex_str(out_d.view_of()) == want
 }
 
+test "argon2i and argon2id minimum params with associated data" {
+    let params_id: Argon2Params = Argon2Params { mem_kib: 8u32, iterations: 1u32, parallelism: 1u32 }
+    let params_i: Argon2Params = Argon2Params {
+        mem_kib: 8u32,
+        iterations: 1u32,
+        parallelism: 1u32,
+        variant: Argon2Variant.Argon2i,
+    }
+    let ad: [u8; 12] = [0x04u8; 12]
+    let out_id: [u8; 32] = [0u8; 32]
+    assert (try argon2_into("password", "somesalt", b"", ad, params_id, mut out_id)) is .Ok(())
+    assert std.enc.hex_str(out_id) == "e584900e2c8c36a993c2f8e03cde82653d40016b75f09016fb6a06fbcf97be34"
+    let out_i: [u8; 16] = [0u8; 16]
+    assert (try argon2_into("password", "somesalt", b"", ad, params_i, mut out_i)) is .Ok(())
+    assert std.enc.hex_str(out_i) == "2d5a67a57f919c09ee911ef42d05e1eb"
+}
+
 test "argon2 matches H' variable output-length boundaries" {
     let params: Argon2Params = Argon2Params { mem_kib: 8u32, iterations: 1u32, parallelism: 1u32 }
     assert (a2_check_into("password", "somesalt", b"", b"", params, 4u64, "6b7a947d") ?? false)
@@ -78,8 +95,97 @@ test "argon2 matches H' variable output-length boundaries" {
     assert (a2_check_into("password", "somesalt", b"", b"", params, 65u64, "8312a1bdee14a6d32536e6431973022d944b1083e293aac8591b4a5efce2e2a31136619e4dca5f7b66c2e276d63493204d058460930f1ab523546bb4d324361ddd") ?? false)
     assert (a2_check_into("password", "somesalt", b"", b"", params, 66u64, "067ddcbe9249d91a15a271c39de879267a5b0602a16d78f1012e4196fb283b006ff19d554bdd98107c2a5451cb5d01c1e8a187d7854a7052304de3b6e9c5793129c2") ?? false)
     assert (a2_check_into("password", "somesalt", b"", b"", params, 96u64, "bc6171b9335c4f17fcca090bbbbccaef8e53b648ef45717fc574360b90fd174c8e35e745a8283348643f0707937324f2d2ee9146a024f960e00f7ff428feee5f7979906fd494694eb5db638717a0287ee077de26263150017034e217138da1e5") ?? false)
+    let params_i: Argon2Params = Argon2Params {
+        mem_kib: 8u32,
+        iterations: 1u32,
+        parallelism: 1u32,
+        variant: Argon2Variant.Argon2i,
+    }
+    assert (a2_check_into("password", "somesalt", b"", b"", params_i, 96u64, "3761e1ce783df14931384446962805d6303f39ea04f8e942515ab198942c4677e123e3ded9b44d01688614260f386edfd722967fde2155e821225b27adb929178487ebd12405875cf7c1cfb1615a0ccd3132441ff8c7a4e6c810398122bc03c8") ?? false)
     assert (a2_check_into("password", "somesalt", b"", b"", params, 97u64, "2e7fd9bc96710711d9b230607ac7ce8ce0906921536b6fe10f43463ed9821f2ef7fbf51bbde7e16ccd4726f857f867fa5f0436b5c5f6f05c7b771d89a599514c838343d875f6be3f9ccb260439f3d79db15c2a0477a905d60889816128419aa7d2") ?? false)
     assert (a2_check_into("password", "somesalt", b"", b"", params, 128u64, "582a93e70ab3ac439ece470306d7dc4935c96b69657d4dd292897ca6c5d9aac8aa6805912c135be5fe97d8d989ef4e6410c9c4cfe6ba6b4391849045d4f8a116dd1808b679c12ef51b859c8bc328328b78d4dc25ea1e0fc099586734723dcbb7653856397b82f6349094f5f6b797ac9d84f048eb1b6fca68dac3ffdac9365252") ?? false)
+}
+
+test "argon2 G, H0, and H' kernels match RFC 9106 encoding" {
+    let params: Argon2Params = Argon2Params { mem_kib: 8u32, iterations: 1u32, parallelism: 1u32 }
+    let h0: [u8; 64] = [0u8; 64]
+    std.crypto.internal.argon2_h0_into("password", "somesalt", b"", b"", params, 32u32, mut h0)
+
+    let msg: std.bytes.Bytes = std.bytes.Bytes.with_capacity(52)
+    msg.push_u32_le(1u32)
+    msg.push_u32_le(32u32)
+    msg.push_u32_le(8u32)
+    msg.push_u32_le(1u32)
+    msg.push_u32_le(ARGON2_VERSION_13)
+    msg.push_u32_le(2u32)
+    msg.push_u32_le(8u32)
+    msg.push_bytes("password")
+    msg.push_u32_le(8u32)
+    msg.push_bytes("somesalt")
+    msg.push_u32_le(0u32)
+    msg.push_u32_le(0u32)
+    let want_h0: [u8; 64] = [0u8; 64]
+    assert (try blake2b_into(msg.view_of(), mut want_h0)) is .Ok(())
+    assert std.bytes.eq(h0, want_h0)
+
+    let x: [u8; 1024] = [0u8; 1024]
+    let y: [u8; 1024] = [0u8; 1024]
+    x[0] = 1u8
+    y[0] = 2u8
+    let g_xy: [u8; 1024] = [0u8; 1024]
+    let g_yx: [u8; 1024] = [0u8; 1024]
+    std.crypto.internal.argon2_g_into(x, y, mut g_xy)
+    std.crypto.internal.argon2_g_into(y, x, mut g_yx)
+    assert std.bytes.eq(g_xy, g_yx)
+    let g_or: u8 = 0u8
+    for i in 0u64..1024u64 {
+        g_or = g_or | g_xy[i]
+    }
+    assert g_or != 0u8
+
+    let hp: [u8; 32] = [0u8; 32]
+    std.crypto.internal.argon2_h_prime_into(g_xy, mut hp)
+    let c_buf: [u8; 1028] = [0u8; 1028]
+    std.bytes.store_u32_le_slice(mut c_buf, 0, 32u32)
+    let _ = std.slice.copy_bytes(mut c_buf[4..1028], g_xy)
+    let want_hp: [u8; 32] = [0u8; 32]
+    assert (try blake2b_into(c_buf, mut want_hp)) is .Ok(())
+    assert std.bytes.eq(hp, want_hp)
+
+    let num5: [u8; 8] = [5u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]
+    let rem: [u8; 8] = [0u8; 8]
+    std.crypto.internal.argon2_mod_u64_into(num5, 2u64, mut rem)
+    assert rem[0] == 1u8
+    for i in 1u64..8u64 {
+        assert rem[i] == 0u8
+    }
+}
+
+test "a2_mod_u64 matches the restoring division at boundary values" {
+    let dens: [u64; 14] = [
+        1u64, 2u64, 3u64, 4u64, 5u64, 6u64, 7u64, 255u64, 256u64, 16_777_214u64, 16_777_215u64,
+        0x8000_0000_0000_0000u64, 0x8000_0000_0000_0001u64, 0xffff_ffff_ffff_ffffu64,
+    ]
+    for den in dens {
+        let recip: u64 = a2_mod_recip(den)
+        let top: u64 = a2_div_u64(0xffff_ffffu64, den) * den
+        let nums: [u64; 11] = [
+            0u64, 1u64, den.wrapping_sub(1u64), den, den.wrapping_add(1u64), top.wrapping_sub(1u64), top,
+            0xffff_ffffu64, 0x1234_5678_9abc_def0u64, 0xffff_ffff_ffff_fffeu64, 0xffff_ffff_ffff_ffffu64,
+        ]
+        for num in nums {
+            let want: u64 = num.wrapping_sub(a2_div_u64(num, den).wrapping_mul(den))
+            assert a2_mod_u64(num, den, recip) == want
+        }
+    }
+    for den in 1u64..65u64 {
+        let recip: u64 = a2_mod_recip(den)
+        for num in 0u64..200u64 {
+            let high: u64 = 0xffff_ffffu64 - num
+            assert a2_mod_u64(num, den, recip) == num - a2_div_u64(num, den) * den
+            assert a2_mod_u64(high, den, recip) == high - a2_div_u64(high, den) * den
+        }
+    }
 }
 
 test "argon2 handles minimum memory across all variants and empty password" {
