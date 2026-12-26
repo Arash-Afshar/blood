@@ -180,3 +180,109 @@ priv fn check_aead_hoisted_and_rekey_boundaries() needs { CtgrindSys, std.sys.St
     assert ok
     say("ok aead_hoisted_and_rekey_boundaries\n")
 }
+
+/// PBKDF2-HMAC-{SHA1,SHA256,SHA512} with a secret password and public salt:
+/// iteration counts 1/2/3/100, single-block and multi-block outputs,
+/// empty password/salt, and long passwords over the HMAC block size
+/// (pre-hash path). The iteration count and output length are public;
+/// any secret-dependent branch or address is a bug.
+priv fn check_pbkdf2() needs { CtgrindSys, std.sys.Stdio } {
+    let pw_pub: [u8; 140] = [0u8; 140]
+    for i in 0u64..140 { pw_pub[i] = ((i * 7 + 3) & 0xff).to_u8() }
+    let pw_sec = pw_pub; CtgrindSys.poison(mut pw_sec)
+    let salt_pub: [u8; 32] = [0u8; 32]
+    for i in 0u64..32 { salt_pub[i] = ((i * 11 + 1) & 0xff).to_u8() }
+    let out_s: [u8; 128] = [0u8; 128]
+    let out_p: [u8; 128] = [0u8; 128]
+    let ok = true
+
+    // SHA-1: c in {1, 2, 3, 100}, single-block (20) and multi-block (40) outputs.
+    for c in [1u32, 2u32, 3u32, 100u32] {
+        for olen in [20u64, 40u64] {
+            if !((try std.crypto.pbkdf2_hmac_sha1_into(pw_sec[0..8], salt_pub[0..8], c, mut out_s[0..olen])) is .Ok(_))
+                || !((try std.crypto.pbkdf2_hmac_sha1_into(pw_pub[0..8], salt_pub[0..8], c, mut out_p[0..olen])) is .Ok(_)) { ok = false; continue }
+            CtgrindSys.unpoison(mut out_s[0..olen])
+            if !std.bytes.eq(out_s[0..olen], out_p[0..olen]) { ok = false }
+        }
+    }
+    // SHA-1: empty password and empty salt, long password over the 64-byte block size.
+    if !((try std.crypto.pbkdf2_hmac_sha1_into(pw_sec[0..0], salt_pub[0..8], 2u32, mut out_s[0..20])) is .Ok(_))
+        || !((try std.crypto.pbkdf2_hmac_sha1_into(pw_pub[0..0], salt_pub[0..8], 2u32, mut out_p[0..20])) is .Ok(_)) { ok = false }
+    else {
+        CtgrindSys.unpoison(mut out_s[0..20])
+        if !std.bytes.eq(out_s[0..20], out_p[0..20]) { ok = false }
+    }
+    if !((try std.crypto.pbkdf2_hmac_sha1_into(pw_sec[0..8], salt_pub[0..0], 2u32, mut out_s[0..20])) is .Ok(_))
+        || !((try std.crypto.pbkdf2_hmac_sha1_into(pw_pub[0..8], salt_pub[0..0], 2u32, mut out_p[0..20])) is .Ok(_)) { ok = false }
+    else {
+        CtgrindSys.unpoison(mut out_s[0..20])
+        if !std.bytes.eq(out_s[0..20], out_p[0..20]) { ok = false }
+    }
+    if !((try std.crypto.pbkdf2_hmac_sha1_into(pw_sec[0..80], salt_pub[0..8], 2u32, mut out_s[0..20])) is .Ok(_))
+        || !((try std.crypto.pbkdf2_hmac_sha1_into(pw_pub[0..80], salt_pub[0..8], 2u32, mut out_p[0..20])) is .Ok(_)) { ok = false }
+    else {
+        CtgrindSys.unpoison(mut out_s[0..20])
+        if !std.bytes.eq(out_s[0..20], out_p[0..20]) { ok = false }
+    }
+
+    // SHA-256: c in {1, 2, 3, 100}, single-block (32) and multi-block (64) outputs.
+    for c in [1u32, 2u32, 3u32, 100u32] {
+        for olen in [32u64, 64u64] {
+            if !((try std.crypto.pbkdf2_hmac_sha256_into(pw_sec[0..8], salt_pub[0..8], c, mut out_s[0..olen])) is .Ok(_))
+                || !((try std.crypto.pbkdf2_hmac_sha256_into(pw_pub[0..8], salt_pub[0..8], c, mut out_p[0..olen])) is .Ok(_)) { ok = false; continue }
+            CtgrindSys.unpoison(mut out_s[0..olen])
+            if !std.bytes.eq(out_s[0..olen], out_p[0..olen]) { ok = false }
+        }
+    }
+    // SHA-256: empty password/salt and long password over the 64-byte block size.
+    if !((try std.crypto.pbkdf2_hmac_sha256_into(pw_sec[0..0], salt_pub[0..8], 2u32, mut out_s[0..32])) is .Ok(_))
+        || !((try std.crypto.pbkdf2_hmac_sha256_into(pw_pub[0..0], salt_pub[0..8], 2u32, mut out_p[0..32])) is .Ok(_)) { ok = false }
+    else {
+        CtgrindSys.unpoison(mut out_s[0..32])
+        if !std.bytes.eq(out_s[0..32], out_p[0..32]) { ok = false }
+    }
+    if !((try std.crypto.pbkdf2_hmac_sha256_into(pw_sec[0..8], salt_pub[0..0], 2u32, mut out_s[0..32])) is .Ok(_))
+        || !((try std.crypto.pbkdf2_hmac_sha256_into(pw_pub[0..8], salt_pub[0..0], 2u32, mut out_p[0..32])) is .Ok(_)) { ok = false }
+    else {
+        CtgrindSys.unpoison(mut out_s[0..32])
+        if !std.bytes.eq(out_s[0..32], out_p[0..32]) { ok = false }
+    }
+    if !((try std.crypto.pbkdf2_hmac_sha256_into(pw_sec[0..80], salt_pub[0..8], 2u32, mut out_s[0..32])) is .Ok(_))
+        || !((try std.crypto.pbkdf2_hmac_sha256_into(pw_pub[0..80], salt_pub[0..8], 2u32, mut out_p[0..32])) is .Ok(_)) { ok = false }
+    else {
+        CtgrindSys.unpoison(mut out_s[0..32])
+        if !std.bytes.eq(out_s[0..32], out_p[0..32]) { ok = false }
+    }
+
+    // SHA-512: c in {1, 2, 3, 100}, single-block (64) and multi-block (128) outputs.
+    for c in [1u32, 2u32, 3u32, 100u32] {
+        for olen in [64u64, 128u64] {
+            if !((try std.crypto.pbkdf2_hmac_sha512_into(pw_sec[0..8], salt_pub[0..8], c, mut out_s[0..olen])) is .Ok(_))
+                || !((try std.crypto.pbkdf2_hmac_sha512_into(pw_pub[0..8], salt_pub[0..8], c, mut out_p[0..olen])) is .Ok(_)) { ok = false; continue }
+            CtgrindSys.unpoison(mut out_s[0..olen])
+            if !std.bytes.eq(out_s[0..olen], out_p[0..olen]) { ok = false }
+        }
+    }
+    // SHA-512: empty password/salt and long password over the 128-byte block size.
+    if !((try std.crypto.pbkdf2_hmac_sha512_into(pw_sec[0..0], salt_pub[0..8], 2u32, mut out_s[0..64])) is .Ok(_))
+        || !((try std.crypto.pbkdf2_hmac_sha512_into(pw_pub[0..0], salt_pub[0..8], 2u32, mut out_p[0..64])) is .Ok(_)) { ok = false }
+    else {
+        CtgrindSys.unpoison(mut out_s[0..64])
+        if !std.bytes.eq(out_s[0..64], out_p[0..64]) { ok = false }
+    }
+    if !((try std.crypto.pbkdf2_hmac_sha512_into(pw_sec[0..8], salt_pub[0..0], 2u32, mut out_s[0..64])) is .Ok(_))
+        || !((try std.crypto.pbkdf2_hmac_sha512_into(pw_pub[0..8], salt_pub[0..0], 2u32, mut out_p[0..64])) is .Ok(_)) { ok = false }
+    else {
+        CtgrindSys.unpoison(mut out_s[0..64])
+        if !std.bytes.eq(out_s[0..64], out_p[0..64]) { ok = false }
+    }
+    if !((try std.crypto.pbkdf2_hmac_sha512_into(pw_sec[0..140], salt_pub[0..8], 2u32, mut out_s[0..64])) is .Ok(_))
+        || !((try std.crypto.pbkdf2_hmac_sha512_into(pw_pub[0..140], salt_pub[0..8], 2u32, mut out_p[0..64])) is .Ok(_)) { ok = false }
+    else {
+        CtgrindSys.unpoison(mut out_s[0..64])
+        if !std.bytes.eq(out_s[0..64], out_p[0..64]) { ok = false }
+    }
+
+    assert ok
+    say("ok pbkdf2\n")
+}
