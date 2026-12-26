@@ -67,11 +67,13 @@ Design decisions already baked in (do not re-litigate without cause):
 
 ### Phase A — Make the existing diff compile and be honest
 
-- [ ] **A1.** Add the 13 missing `PRELUDE_ITEMS` rows (defect 1). Run
+- [x] **A1.** Add the 13 missing `PRELUDE_ITEMS` rows (defect 1). Run
       `blood test -k prelude compiler/resolve/prelude_tests.blood`.
-- [ ] **A2.** Verify all 13 `STD_*_ORIGIN` constants against
+- [x] **A2.** Verify all 13 `STD_*_ORIGIN` constants against
       `blake3_derive_key` derivation; fix any wrong value. Add a pinned-origin
       test in `compiler/ir/origins_tests.blood` covering all 13 (defect 2).
+      _Verified 2026-12-26 with toolchain 0.0.23: `operator trait origins match
+      blood.origin.v1 derivation` passes; no constants needed fixing._
 - [ ] **A3.** Fix the `Out`-hint threading and the `_ =>` fallthrough in
       `scalar_closed_binary` (defect 3); thread `reach` through
       `scalar_closed_unary` (defect 4).
