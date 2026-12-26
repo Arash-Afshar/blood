@@ -78,7 +78,7 @@ jobs:
           set -eu
           command -v openssl
           openssl version
-          openssl kdf -keylen 16 -kdfopt hexpass:70 -kdfopt hexsalt:73 -kdfopt memcost:8 -kdfopt iter:1 ARGON2ID >/dev/null
+          openssl kdf -keylen 16 -kdfopt hexpass:70617373776f7264 -kdfopt hexsalt:736f6d6573616c74 -kdfopt memcost:8 -kdfopt iter:1 ARGON2ID >/dev/null
           WORK="$RUNNER_TEMP/openssl-diff-ws"
           rm -rf "$WORK"
           mkdir -p "$WORK/tools"

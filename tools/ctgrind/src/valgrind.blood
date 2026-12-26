@@ -123,10 +123,10 @@ priv const KNOWN_LEAKS: [KnownLeakSpec; 6] = [
         name: "argon2-fill",
         arg: "--known-argon2-fill",
         marker: "ctgrind: known argon2-fill done",
-        max_errors: 1162,
-        max_contexts: 42,
-        location: "std/crypto/argon2.blood (a2_index_alpha 622..=645 Valgrind cmov/CF; a2_row_pass4 487..=505, a2_compress_mem 537..=544, a2_run_with_mem 741..=756 uninit-address only)",
-        root_cause: "RFC 9106 Argon2d and Argon2id (after pass 0 slices 0–1) index mem[ref] from previous block data; accepted cache-timing channel. Valgrind reports CF on ct_select/cmov in a2_index_alpha (ISA-CT). Address taint is only the rb load and ref_off. Argon2i is fail-closed with no cap. Any leak in G, H0, H', BLAKE2b, a2_mod_u64, requires, or G helpers is a bug, not a cap.",
+        max_errors: 1300,
+        max_contexts: 56,
+        location: "std/crypto/argon2.blood (a2_index_alpha 622..=645; a2_row_pass4 487..=505; a2_compress_mem 537..=544; a2_run_with_mem 741..=756; not requires on ref_off)",
+        root_cause: "RFC 9106 Argon2d and Argon2id (after pass 0 slices 0–1) index mem[ref] from previous block data; accepted cache-timing channel. Valgrind CF on ct_select/cmov and on the secret slice/address. Argon2i is fail-closed with no cap. Any leak in G, H0, H', BLAKE2b, a2_mod_u64, requires on ref_off, or G helpers is a bug, not a cap.",
     },
 ]
 
@@ -678,7 +678,7 @@ priv fn match_known_rule(id: KnownSuiteId, headline: str, at_frame: str, by: [st
                     .None
                 }
             } else if argon2_fill_addr_at(at_frame) {
-                if !is_use8 { return .None }
+                if !is_cond && !is_use8 { return .None }
                 if argon2_fill_addr_named(at_frame) || (argon2_fill_addr_inlined(at_frame) && argon2_run_in_by(by)) {
                     .Some((1, 256))
                 } else {

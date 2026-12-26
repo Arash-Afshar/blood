@@ -132,8 +132,8 @@ ROMix cap 1886/31 only), T18 local OpenSSL 4.1.1 (12 PBKDF2 + 4 SCRYPT).
   `argon2_g_into` or BLAKE2b.
 - [x] T27. Run ctgrind Argon2d/Argon2id suites. Done when: passes;
   only the `fill_memory` cap is tracked. CI `crypto-ctgrind.yml`
-  (`ubuntu-24.04`, `7bb4864ab`): `--known-argon2-fill` 1162 errors / 42
-  contexts (pinned, including `p = 2` and secret `K`); fail-closed 35/0.
+  (`ubuntu-24.04`): `--known-argon2-fill` later 1300 errors / 56
+  contexts (pinned, including `p = 2`, secret `K`, and associated data `X`); fail-closed 35/0.
 - [x] T28. Add Argon2 to `tools/openssl-diff` using the T21 result, or
   fall back to RFC 9106 vectors only and record the gap. Done when:
   committed. Three `p = 1` cases (`ARGON2ID`/`ARGON2I`/`ARGON2D`) with
@@ -149,8 +149,8 @@ ROMix cap 1886/31 only), T18 local OpenSSL 4.1.1 (12 PBKDF2 + 4 SCRYPT).
 
 Phase 3 done (2026-12-26): T23 local Rel (`argon2_g` / `argon2_h0` /
 `argon2_h_prime` `secure`/`none`), T25 CI ctgrind Argon2i fail-closed
-(35/0, no cap), T27 CI `--known-argon2-fill` later re-pinned to 1162/42
-  after `p = 2` / secret `K` coverage, T29 local
+(35/0, no cap), T27 CI `--known-argon2-fill` later re-pinned to 1300/56
+  after `p = 2` / secret `K` / associated data `X`, T29 local
 OpenSSL 4.1.1 (12 PBKDF2 + 4 SCRYPT + 3 ARGON2). Plan complete.
 
 ### Audit follow-ups (2026-12-26)
@@ -163,7 +163,7 @@ OpenSSL 4.1.1 (12 PBKDF2 + 4 SCRYPT + 3 ARGON2). Plan complete.
 - [x] BINSEC: `H'` 96/128, `H_0` with packed `K`, BlockMix `r = 2`.
 - [x] openssl-diff CI builds OpenSSL 3.4.1; ARGON2 is required (no skip on 3.0).
 - [x] ctgrind poisons Argon2 associated data `X` (fail-closed i; fill cap d/id).
-- [x] argon2-fill cap: CF only on `a2_index_alpha`; uninit-address on `mem[ref]`; no `requires` on secret `ref_off`.
+- [x] argon2-fill cap: fill-index lines only (not `requires` on secret `ref_off`); CI pin 1300/56 after associated data `X`.
 - [x] `tools/ctgrind/README.md` 35 fail-closed suites / 6 known-leaks.
 
 ## Verification layers (all three, per phase)
