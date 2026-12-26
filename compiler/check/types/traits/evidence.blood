@@ -342,6 +342,135 @@ pub fn eq_call(env: Env, mut s: State, lhs: u32, rhs: u32, ty: blood.TyId, sense
     } else { n }
 }
 
+/// Trait and method a binary arithmetic, bitwise, or shift operator dispatches to.
+/// Comparison and logical ops stay on their own paths (`eq_call`, `ord_call`, `&&`/`||`).
+priv fn binary_op_trait(op: std.meta.BinOp) -> Option<(blood.NominalOrigin, str)> {
+    match op {
+        std.meta.BinOp.Add => Option.Some((blood.STD_ADD_ORIGIN, "add"))
+        std.meta.BinOp.Sub => Option.Some((blood.STD_SUB_ORIGIN, "sub"))
+        std.meta.BinOp.Mul => Option.Some((blood.STD_MUL_ORIGIN, "mul"))
+        std.meta.BinOp.Div => Option.Some((blood.STD_DIV_ORIGIN, "div"))
+        std.meta.BinOp.Rem => Option.Some((blood.STD_REM_ORIGIN, "rem"))
+        std.meta.BinOp.BitAnd => Option.Some((blood.STD_BITAND_ORIGIN, "bitand"))
+        std.meta.BinOp.BitOr => Option.Some((blood.STD_BITOR_ORIGIN, "bitor"))
+        std.meta.BinOp.BitXor => Option.Some((blood.STD_BITXOR_ORIGIN, "bitxor"))
+        std.meta.BinOp.Shl => Option.Some((blood.STD_SHL_ORIGIN, "shl"))
+        std.meta.BinOp.Shr => Option.Some((blood.STD_SHR_ORIGIN, "shr"))
+        std.meta.BinOp.Lt | std.meta.BinOp.Le | std.meta.BinOp.Gt | std.meta.BinOp.Ge
+        | std.meta.BinOp.Eq | std.meta.BinOp.Ne | std.meta.BinOp.And | std.meta.BinOp.Or => Option.None
+    }
+}
+
+priv fn unary_op_trait(op: std.meta.UnOp) -> (blood.NominalOrigin, str) {
+    match op {
+        std.meta.UnOp.Neg => (blood.STD_NEG_ORIGIN, "neg")
+        std.meta.UnOp.BitNot => (blood.STD_BITNOT_ORIGIN, "bitnot")
+        std.meta.UnOp.Not => (blood.STD_NOT_ORIGIN, "not")
+    }
+}
+
+priv fn op_form_ok(op: blood.SigOp, arity: u64) -> bool {
+    if op.params.len() != arity || op.fails.len() != 0 || op.symbol is Option.Some
+        || op.variadic_from is Option.Some || op.defaults.len() != 0 {
+        return false
+    }
+    for p in op.params {
+        if !(p.binder is blood.Binder.View) { return false }
+    }
+    true
+}
+
+/// Instantiate the selected impl's trait arguments (`R`, `Out`, …).
+priv fn op_found_args(env: Env, mut s: State, found: ImplMatch, at: blood.Site) -> Vec<blood.TyId> fails { blood.Unsupported } {
+    let sig = env.sigs.sig_view(row_of(env, found.slot, at)?)
+    let blood.SigNode.Impl { args, .. } = sig.node else { fail missing(at, blood.Construct.Malformed) }
+    [import_inst(env, mut s, sig.types, found.slot, a, args_subst(found.args), at)? for a in args]
+}
+
+/// Select an impl (or a generic bound) for `self_ty` with optional trait-arg hints.
+/// `None` means no impl; an ambiguous impl is a hard failure. Missing `std` (checker
+/// fixtures) is `None` so the scalar path can still refuse `InvalidOperator`.
+priv fn op_impl_args(
+    env: Env, mut s: State, origin: blood.NominalOrigin, self_ty: blood.TyId,
+    want: Vec<Option<blood.TyId>>, at: blood.Site,
+) -> Option<Vec<blood.TyId>> fails { blood.Rejected, blood.Unsupported } {
+    let slot = try { std_trait_slot(env, mut s, origin, at)? } catch {
+        blood.Unsupported { .. } => return Option.None
+    }
+    let path = blood.SlotPath { slots: [slot] }
+    if s.b.g.types.nodes[blood.Ordinal.index(self_ty)] is blood.TyNode.Param {
+        return match bound_args(env, mut s, path, self_ty, want, at, 0)? {
+            BoundArgs.Found(have) => if have.len() == want.len() { Option.Some(have) } else { Option.None }
+            BoundArgs.Missing | BoundArgs.Open | BoundArgs.Mismatch => Option.None
+        }
+    }
+    match select_impl_depth(env, mut s, path, self_ty, want, at, 0)? {
+        ImplSelection.Found(found) => Option.Some(op_found_args(env, mut s, found, at)?)
+        ImplSelection.Missing | ImplSelection.Mismatch => Option.None
+        ImplSelection.Open => fail missing(at, blood.Construct.UnboundImplParam)
+    }
+}
+
+priv fn op_emit(
+    env: Env, mut s: State, origin_key: blood.NominalOrigin, member: str, self_ty: blood.TyId,
+    trait_args: Vec<blood.TyId>, values: Vec<u32>, reach: Wiring, origin: std.meta.Expr,
+) -> u32 fails { blood.Rejected, blood.Unsupported } {
+    let at = site(origin)
+    if env.own.node is blood.SigNode.Const { fail reject(at, blood.Code.InvalidConstExpression, []) }
+    let slot = std_trait_slot(env, mut s, origin_key, at)?
+    let path = blood.SlotPath { slots: [slot] }
+    let tr = env.sigs.sig_view(row_of(env, path, at)?)
+    if tr.generics.len() != trait_args.len() { fail missing(at, blood.Construct.GenericTrait) }
+    let index = trait_op_index_owned(env, tr, path, member, at)?
+    let blood.SigNode.Trait { ops, .. } = tr.node else { fail missing(at, blood.Construct.Malformed) }
+    let form = ops[index]
+    if !op_form_ok(form, values.len()) { fail missing(at, blood.Construct.TraitOpForm) }
+    call_copied_args(env, mut s, tr.generics, trait_args, at)?
+    let sub = Subst.Concrete { args: trait_args.clone(), self_ty: Option.Some(self_ty) }
+    let ret = import_inst(env, mut s, tr.types, path, form.ret, sub, at)?
+    let e = evidence_depth(env, mut s, path, trait_args.clone(), self_ty, Option.Some(wiring_op(reach, index)), at, 0)?
+    let args: Vec<CArg> = []
+    for k in 0..values.len() {
+        args.push(CArg { value: values[k], access: form.params[k].binder })
+    }
+    let type_args: Vec<blood.TyId> = [self_ty]
+    type_args.append_move(trait_args.clone())
+    if path.slots.len() != 1 { fail missing(at, blood.Construct.TraitPath) }
+    v_call(env, mut s, blood.Callee.Op { slot, op: index.to_u32() }, args, [], type_args, [e], ret, origin)?
+}
+
+/// `a + b` (and the other overloadable binary ops) as a trait call when an impl exists.
+/// `None` keeps the built-in join path. A context type is only a preference for `Out`.
+pub fn op_call(
+    env: Env, mut s: State, op: std.meta.BinOp, lhs: u32, rhs: u32, lt: blood.TyId, rt: blood.TyId,
+    out_hint: Option<blood.TyId>, reach: Wiring, origin: std.meta.Expr,
+) -> Option<u32> fails { blood.Rejected, blood.Unsupported } {
+    let Option.Some((key, member)) = binary_op_trait(op) else { return Option.None }
+    let at = site(origin)
+    let self_ty = blood.ty_strip_view(s.b.g.types, lt)
+    let rhs_ty = blood.ty_strip_view(s.b.g.types, rt)
+    if ty_is_never(s.b.g.types, self_ty) || ty_is_never(s.b.g.types, rhs_ty) { return Option.None }
+    let Option.Some(trait_args) = op_impl_args(env, mut s, key, self_ty, [Option.Some(rhs_ty), out_hint], at)? else {
+        return Option.None
+    }
+    Option.Some(op_emit(env, mut s, key, member, self_ty, trait_args, [lhs, rhs], reach, origin)?)
+}
+
+/// `-a`, `~a`, or `!a` as a trait call when an impl exists. `None` keeps the built-in unary rule.
+pub fn unop_call(
+    env: Env, mut s: State, op: std.meta.UnOp, operand: u32, ty: blood.TyId,
+    out_hint: Option<blood.TyId>, reach: Wiring, origin: std.meta.Expr,
+) -> Option<u32> fails { blood.Rejected, blood.Unsupported } {
+    let (key, member) = unary_op_trait(op)
+    let at = site(origin)
+    let self_ty = blood.ty_strip_view(s.b.g.types, ty)
+    if ty_is_never(s.b.g.types, self_ty) { return Option.None }
+    let Option.Some(trait_args) = op_impl_args(env, mut s, key, self_ty, [out_hint], at)? else {
+        return Option.None
+    }
+    Option.Some(op_emit(env, mut s, key, member, self_ty, trait_args, [operand], reach, origin)?)
+}
+
 priv const MISSING_MEMBER_LIST_CAP: u64 = 6
 
 /// Maximum edit distance worth suggesting for a missing service or trait operation name.

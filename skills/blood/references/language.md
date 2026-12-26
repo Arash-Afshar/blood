@@ -376,10 +376,12 @@ the other structural marker traits (`std.Copy`, `std.Discard`, `std.Storable`, `
 `std.Shareable`), which are all decided structurally from the type's parts.
 
 `==`/`!=` dispatch through
-`std.Eq` and `< <= > >=` dispatch through `std.Ord` — the only operator traits (structs and enums
-gain them by deriving or implementing `Eq`/`Ord`, while built-in comparisons stay direct). Arithmetic operators (`+`, `-`, `*`, `/`, `%`, plus bitwise, logical, and unary operators)
-remain non-overloadable built-ins, and there is no `as` cast: write `x.to_u64()`, `x.to_i64()`,
-`x.to_u8()`.
+`std.Eq` and `< <= > >=` dispatch through `std.Ord` (structs and enums
+gain them by deriving or implementing `Eq`/`Ord`, while built-in comparisons stay direct).
+Arithmetic, bitwise, shift, and unary operators (`+`, `-`, `*`, `/`, `%`, `&`, `|`, `^`, `<<`,
+`>>`, `-x`, `~x`, `!x`) stay native on built-in numbers, bool, and SIMD lanes, and otherwise
+dispatch through `std.Add`, `std.Mul`, `std.Neg`, and the other prelude operator traits.
+There is no `as` cast: write `x.to_u64()`, `x.to_i64()`, `x.to_u8()`.
 
 `is` tests a pattern (variant, literal/const, nested, alternative `|`, or `..` rest patterns; use
 `==` for plain value equality) and binds its payload for the true branch:

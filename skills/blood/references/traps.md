@@ -253,9 +253,10 @@ Other ownership and clone traps:
 
 ## Other omissions
 
-For the general summary of omitted features (no imports, no arithmetic operator overloading, no
-`as` casts, `std.Binary` replaced by `@derive(bind.Pack)`, and `str`/`std.bytes.Bytes` instead of
-`String`/`Substring`), see `blood guide traps`. Additional details not listed there:
+For the general summary of omitted features (no imports, no `as` casts, `std.Binary` replaced by
+`@derive(bind.Pack)`, and `str`/`std.bytes.Bytes` instead of `String`/`Substring`), see
+`blood guide traps`. Arithmetic on user types uses `impl Add`/`Mul`/`Neg`/…; built-in numbers stay
+native. Additional details not listed there:
 
 - **No positional rest in variant patterns:** `..` works in braced patterns (`.Note { score, .. }`),
   not positional ones — `Pt(a, ..)` is refused

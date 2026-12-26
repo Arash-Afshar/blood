@@ -173,6 +173,63 @@ pub struct std.DefaultAttrs {
     pub default: bool,
 }
 
+/// Arithmetic, bitwise, shift, and unary operators on types that are not built-in numbers.
+/// `u64 + u64` and `-i32` stay native; `Point + Point` and `-Point` call these traits when an
+/// `impl` exists. `R` is the right-hand type (it need not be `Self`); `Out` is the result type
+/// (it need not be `Self` either). A context type is only a preference for `Out`.
+@prelude
+pub trait Add<R = Self, Out = Self> {
+    fn add(a: Self, b: R) -> Out;
+}
+@prelude
+pub trait Sub<R = Self, Out = Self> {
+    fn sub(a: Self, b: R) -> Out;
+}
+@prelude
+pub trait Mul<R = Self, Out = Self> {
+    fn mul(a: Self, b: R) -> Out;
+}
+@prelude
+pub trait Div<R = Self, Out = Self> {
+    fn div(a: Self, b: R) -> Out;
+}
+@prelude
+pub trait Rem<R = Self, Out = Self> {
+    fn rem(a: Self, b: R) -> Out;
+}
+@prelude
+pub trait BitAnd<R = Self, Out = Self> {
+    fn bitand(a: Self, b: R) -> Out;
+}
+@prelude
+pub trait BitOr<R = Self, Out = Self> {
+    fn bitor(a: Self, b: R) -> Out;
+}
+@prelude
+pub trait BitXor<R = Self, Out = Self> {
+    fn bitxor(a: Self, b: R) -> Out;
+}
+@prelude
+pub trait Shl<R = Self, Out = Self> {
+    fn shl(a: Self, b: R) -> Out;
+}
+@prelude
+pub trait Shr<R = Self, Out = Self> {
+    fn shr(a: Self, b: R) -> Out;
+}
+@prelude
+pub trait Neg<Out = Self> {
+    fn neg(a: Self) -> Out;
+}
+@prelude
+pub trait BitNot<Out = Self> {
+    fn bitnot(a: Self) -> Out;
+}
+@prelude
+pub trait Not<Out = Self> {
+    fn not(a: Self) -> Out;
+}
+
 impl Hash for () {
     @inline fn hash(_v: Self) -> u64 { 0 }
 }
