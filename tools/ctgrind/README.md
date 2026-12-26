@@ -67,8 +67,8 @@ or release archives.
     31. `tls_hkdf_thresholds_and_ct_ops` (`tls.hkdf_extract`/`hkdf_expand` 3h+1 B and `derive_secret` across SHA-256/384/512, `tls.KeySchedule` early/handshake/master for SHA-256/384, `tls.HalfConn.seal` + `rekey` across 0..=960 B AEAD framing thresholds, `Secret.{init_with,with_bytes,wipe_with,sip_hash*}`, `ct_{carry,add_carry,borrow,add_wide,copy_if}`, raw `x25519` and `x25519_public`)
     32. `tls_sha_hmac_hkdf_boundaries` (`tls.hkdf_expand_label` at exact `info_len = 128` inline vs `129` cold, `tls.hmac_into` and streaming `tls.Hmac` at exact block-size and block-size+1 keys plus empty message, `tls.hkdf_extract` over-block-size salt, `tls.hkdf_expand` 1 B and empty-info, `tls.hash_into` 56/112 B and 64/128 B, and `tls.Sha2` cross-block `fork`)
     33. `aead_hoisted_and_rekey_boundaries` (`AesGcmHoisted.seal_spans` for AES-128 and AES-256 across powers 1/4/8 and 0..=256 B edges, `chacha20_poly1305_seal_spans` 1..=129 B empty-middle + 1-byte suffix, `tls.HalfConn` 3 consecutive rekeys across all three suites, and direct `tls.AeadKey.new`/`seal`/`zeroize` with `tls.internal.disarm_aead_key` at 0 and 128 B)
-    34. `pbkdf2` (`std.crypto.pbkdf2_hmac_sha{1,256,512}_into`, empty/long passwords, public salt)
-    35. `argon2i` (`std.crypto.argon2_into` Argon2i at `p = 1`, `p = 2`, secret `K`, and associated data `X`)
+    34. `pbkdf2` (`std.crypto.pbkdf2_hmac_sha{1,256,512}_into`, empty/long passwords, 32-byte SHA-256 and 64-byte SHA-512 HMAC paths, public salt)
+    35. `argon2i` (`std.crypto.argon2_into` Argon2i at `p = 1`, `p = 2`, secret `K`, associated data `X`, and a 96-byte tag)
   - **2 negative controls:** `--self-test-leak` (branch taint) and `--self-test-mem-leak` (address taint).
   - **6 tracked known-issue / declassification audit modes (`--include-known-leaks`):**
     `--known-tls-ec-mul`, `--known-tls-ecdsa-sign`, `--known-tls-rsa-pss`,
@@ -92,7 +92,7 @@ Optional flags: `--blood PATH`, `--cpu CPU` (defaults to `BLOOD_CPU` or `x86-64-
 off|thin|full` (defaults to `BLOOD_LTO` or `off`), `--arm64-div` (also cross-compile the
 harness IR to `aarch64-unknown-linux-gnu` and run the fail-closed `udiv`/`sdiv` disassembly
 gate), `--arm64-div-only` (run driver/harness checks and the `aarch64` `udiv`/`sdiv` gate
-without Valgrind), `--include-known-leaks` (also runs the 5
+without Valgrind), `--include-known-leaks` (also runs the 6
 tracked audit suites with `--error-limit=no`, enforces each suite's anchored
 `ERROR SUMMARY` count cap, per-rule context caps, zero suppressions, and documented error-kind + canonical symbol/file + caller-frame baseline,
 logs full traces, and emits `::warning::` annotations; crashes, assertion failures, missing stdout

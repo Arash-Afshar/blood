@@ -52,6 +52,7 @@ SCRYPT still skips its section when that algorithm is missing. ARGON2 is require
 Where OpenSSL is present and `kdf` works, a mismatch prints Blood vs OpenSSL hex and exits 1.
 
 Success prints `openssl-diff: PASS (N PBKDF2 + M SCRYPT + K ARGON2 cases match OpenSSL)`
-(with `SCRYPT skipped` / `ARGON2 skipped` when that `openssl kdf` algorithm is missing).
-The PBKDF2 corpus includes empty password/salt, an embedded NUL, and 64- and 65-byte
-passwords (SHA-256 block boundary) in addition to the RFC-shaped `"password"`/`"salt"` cases.
+(with `SCRYPT skipped` when that `openssl kdf` algorithm is missing; ARGON2 missing is a FAIL).
+The current corpus is 17 PBKDF2 cases (empty password/salt, an embedded NUL, and 64- and 65-byte
+SHA-256 passwords), 5 SCRYPT cases (including `p = 2`), and 5 ARGON2 cases at `p = 1`
+(`ARGON2I`/`ARGON2D`/`ARGON2ID`, plus `hexsecret` and `hexad` on ARGON2ID).
