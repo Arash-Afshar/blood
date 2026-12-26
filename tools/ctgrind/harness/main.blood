@@ -772,7 +772,8 @@ priv fn run_all() -> u8 needs { CtgrindSys, std.sys.Stdio } {
     check_tls_sha_hmac_hkdf_boundaries()
     check_aead_hoisted_and_rekey_boundaries()
     check_pbkdf2()
-    say("ctgrind: PASS (34 suites)\n")
+    check_argon2i()
+    say("ctgrind: PASS (35 suites)\n")
     0
 }
 

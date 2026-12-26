@@ -287,6 +287,33 @@ priv fn check_pbkdf2() needs { CtgrindSys, std.sys.Stdio } {
     say("ok pbkdf2\n")
 }
 
+/// RFC 9106 Argon2i at minimum params (`mem_kib = 8·p`, `t = 1`, `p = 1`). Indexing is
+/// data-independent; any secret-dependent branch or address is a bug (no cap).
+priv fn check_argon2i() needs { CtgrindSys, std.sys.Stdio } {
+    let params: std.crypto.Argon2Params = std.crypto.Argon2Params {
+        mem_kib: 8u32,
+        iterations: 1u32,
+        parallelism: 1u32,
+        variant: std.crypto.Argon2Variant.Argon2i,
+    }
+    let pw_pub: [u8; 8] = [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8]
+    let pw_sec = pw_pub
+    CtgrindSys.poison(mut pw_sec)
+    let salt: [u8; 8] = [0x73u8, 0x6fu8, 0x6du8, 0x65u8, 0x73u8, 0x61u8, 0x6cu8, 0x74u8]
+    let out_s: [u8; 16] = [0u8; 16]
+    let out_p: [u8; 16] = [0u8; 16]
+    if !((try std.crypto.argon2_into(pw_sec, salt, b"", b"", params, mut out_s)) is .Ok(_))
+        || !((try std.crypto.argon2_into(pw_pub, salt, b"", b"", params, mut out_p)) is .Ok(_))
+    {
+        assert false
+        return
+    }
+    CtgrindSys.unpoison(mut out_s)
+    assert std.bytes.eq(out_s, out_p)
+    assert std.enc.hex_str(out_s) == "800003017d703c74609c6c8d5dc3e08b"
+    say("ok argon2i\n")
+}
+
 /// RFC 7914 scrypt with a secret password and public salt. ROMix indexes `V` at
 /// `j = Integerify(X) mod N`; that one taint context is the tracked known leak.
 /// Minimum params (`log_n=1, r=1, p=1`) plus a small realistic set (`log_n=4, r=1, p=1`

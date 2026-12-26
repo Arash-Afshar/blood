@@ -180,6 +180,41 @@ priv enum A2WriteMode {
     Xor,
 }
 
+/// Floor-divides public `num` by public `den` (`den >= 1`) with a 64-step restoring loop so the
+/// ctgrind objdump gate never sees an integer `div`/`idiv` in `std.crypto` Argon2 symbols.
+@inline(always)
+priv fn a2_div_u64(num: u64, den: u64) -> u64 {
+    let q: u64 = 0
+    let r: u64 = 0
+    for i in 0u64..64u64 {
+        let bit: u64 = 63u64 - i
+        let r2: u64 = (r << 1u64) | ((num >> bit) & 1u64)
+        if r2 >= den {
+            r = r2 - den
+            q = q | (1u64 << bit)
+        } else {
+            r = r2
+        }
+    }
+    q
+}
+
+/// `num mod den` for `den >= 1` with the same restoring loop as [[a2_div_u64]] (no `div`/`idiv`).
+@inline(always)
+priv fn a2_mod_u64(num: u64, den: u64) -> u64 {
+    let r: u64 = 0
+    for i in 0u64..64u64 {
+        let bit: u64 = 63u64 - i
+        let r2: u64 = (r << 1u64) | ((num >> bit) & 1u64)
+        if r2 >= den {
+            r = r2 - den
+        } else {
+            r = r2
+        }
+    }
+    r
+}
+
 /// Validates RFC 9106 §3.1 byte lengths for password, salt, secret, associated data, and tag.
 priv fn a2_validate_lens(
     password_len: u64,
@@ -700,7 +735,7 @@ priv fn a2_run_with_mem(
                     }
                     let j1: u64 = pseudo_rand & 0xffff_ffffu64
                     let j2: u64 = pseudo_rand >> 32u64
-                    let ref_lane: u64 = if is_first_segment { lane } else if p == 1u64 { 0u64 } else { j2 % p }
+                    let ref_lane: u64 = if is_first_segment { lane } else if p == 1u64 { 0u64 } else { a2_mod_u64(j2, p) }
                     let ref_col: u64 = a2_index_alpha(
                         pass,
                         slice,
@@ -749,7 +784,7 @@ priv fn a2_core(
 ) {
     let p: u64 = params.parallelism.to_u64()
     let m: u64 = params.mem_kib.to_u64()
-    let segment_len: u64 = m / (4u64 * p)
+    let segment_len: u64 = a2_div_u64(m, 4u64 * p)
     let lane_len: u64 = segment_len * 4u64
     let m_prime: u64 = lane_len * p
     let total_words: u64 = m_prime * ARGON2_BLOCK_WORDS
