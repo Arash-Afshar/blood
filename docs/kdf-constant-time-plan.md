@@ -1,6 +1,7 @@
 # KDF Constant-Time Coverage Plan
 
-Status: active plan. This is the plan. It covers exactly three functions in
+Status: complete (2026-12-26); T3b (local Valgrind debuginfod) remains
+open. This is the plan. It covers exactly three functions in
 `std/crypto/` — PBKDF2, scrypt, and Argon2 — and nothing else. It is not a
 general cryptography audit plan, and it does not claim any of these functions
 are audited. Passing the gates below means: no secret-dependent branch,
@@ -150,8 +151,14 @@ ROMix cap 1886/31 only), T18 local OpenSSL 4.1.1 (12 PBKDF2 + 4 SCRYPT).
 - [x] T30. Update `std/crypto/README.md` CI table for Argon2. Done when:
   committed. Argon2i fail-closed (35-suite banner); Argon2d/id
   `--known-argon2-fill`; BINSEC `G`/`H_0`/`H'`; OpenSSL `memcost`/`iter`.
-- [ ] T31. Phase 3 close-out: re-run T23, T25, T27, T29 in one pass.
+- [x] T31. Phase 3 close-out: re-run T23, T25, T27, T29 in one pass.
   Done when: all green; plan marked complete.
+
+Phase 3 done (2026-12-26): T23 local Rel (`argon2_g` / `argon2_h0` /
+`argon2_h_prime` `secure`/`none`), T25 CI ctgrind Argon2i fail-closed
+(35/0, no cap), T27 CI `--known-argon2-fill` 150/16 only, T29 local
+OpenSSL 4.1.1 (12 PBKDF2 + 4 SCRYPT + 3 ARGON2). Plan complete except
+T3b.
 
 ## Verification layers (all three, per phase)
 
