@@ -37,7 +37,7 @@ passing yet.
 
 - [x] T1. Add this task list to the plan. Done when: this section is
   committed.
-- [ ] T2. Commit ctgrind PBKDF2 harness only (`tools/ctgrind/harness/edges.blood`,
+- [x] T2. Commit ctgrind PBKDF2 harness only (`tools/ctgrind/harness/edges.blood`,
   `tools/ctgrind/harness/main.blood`, `tools/ctgrind/src/main.blood`).
   Done when: committed; no gate run required yet.
 - [ ] T3. Run ctgrind PBKDF2 suite; fix failures in `std/crypto/` or the
