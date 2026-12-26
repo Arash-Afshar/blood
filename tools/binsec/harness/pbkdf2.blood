@@ -1,0 +1,70 @@
+/// Constant-time BINSEC/Rel wrappers for PBKDF2-HMAC-{SHA1,SHA256,SHA512}
+/// (`pbkdf2_hmac_*_into`): secret password, public salt, small fixed public
+/// iteration counts, single-block and multi-block outputs, and a long
+/// password exercising the HMAC pre-hash path. The iteration count and
+/// output length are public; any secret-dependent branch, address, or
+/// division is a bug, not an accepted leak.
+namespace binsec_harness;
+
+/// PBKDF2-HMAC-SHA1: secret password, public salt, `c = 1`, 20B output.
+@export("ct_pbkdf2_sha1_c1")
+pub fn ct_pbkdf2_sha1_c1(password: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert password.len == 8u64 && salt.len == 8u64 && out.len == 20u64
+    match (try std.crypto.pbkdf2_hmac_sha1_into(password, salt, 1u32, mut out)) { .Ok(_) => 1u64, .Err(_) => 0u64 }
+}
+
+/// PBKDF2-HMAC-SHA1: secret password, public salt, `c = 3`, multi-block 40B output.
+@export("ct_pbkdf2_sha1_c3_40")
+pub fn ct_pbkdf2_sha1_c3_40(password: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert password.len == 8u64 && salt.len == 8u64 && out.len == 40u64
+    match (try std.crypto.pbkdf2_hmac_sha1_into(password, salt, 3u32, mut out)) { .Ok(_) => 1u64, .Err(_) => 0u64 }
+}
+
+/// PBKDF2-HMAC-SHA1: long secret password (> 64B block size, pre-hash path), public salt, `c = 2`, 20B output.
+@export("ct_pbkdf2_sha1_long_c2")
+pub fn ct_pbkdf2_sha1_long_c2(password: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert password.len == 80u64 && salt.len == 8u64 && out.len == 20u64
+    match (try std.crypto.pbkdf2_hmac_sha1_into(password, salt, 2u32, mut out)) { .Ok(_) => 1u64, .Err(_) => 0u64 }
+}
+
+/// PBKDF2-HMAC-SHA256: secret password, public salt, `c = 1`, 32B output.
+@export("ct_pbkdf2_sha256_c1")
+pub fn ct_pbkdf2_sha256_c1(password: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert password.len == 8u64 && salt.len == 8u64 && out.len == 32u64
+    match (try std.crypto.pbkdf2_hmac_sha256_into(password, salt, 1u32, mut out)) { .Ok(_) => 1u64, .Err(_) => 0u64 }
+}
+
+/// PBKDF2-HMAC-SHA256: secret password, public salt, `c = 3`, multi-block 64B output.
+@export("ct_pbkdf2_sha256_c3_64")
+pub fn ct_pbkdf2_sha256_c3_64(password: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert password.len == 8u64 && salt.len == 8u64 && out.len == 64u64
+    match (try std.crypto.pbkdf2_hmac_sha256_into(password, salt, 3u32, mut out)) { .Ok(_) => 1u64, .Err(_) => 0u64 }
+}
+
+/// PBKDF2-HMAC-SHA256: long secret password (> 64B block size, pre-hash path), public salt, `c = 2`, 32B output.
+@export("ct_pbkdf2_sha256_long_c2")
+pub fn ct_pbkdf2_sha256_long_c2(password: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert password.len == 80u64 && salt.len == 8u64 && out.len == 32u64
+    match (try std.crypto.pbkdf2_hmac_sha256_into(password, salt, 2u32, mut out)) { .Ok(_) => 1u64, .Err(_) => 0u64 }
+}
+
+/// PBKDF2-HMAC-SHA512: secret password, public salt, `c = 1`, 64B output.
+@export("ct_pbkdf2_sha512_c1")
+pub fn ct_pbkdf2_sha512_c1(password: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert password.len == 8u64 && salt.len == 8u64 && out.len == 64u64
+    match (try std.crypto.pbkdf2_hmac_sha512_into(password, salt, 1u32, mut out)) { .Ok(_) => 1u64, .Err(_) => 0u64 }
+}
+
+/// PBKDF2-HMAC-SHA512: secret password, public salt, `c = 3`, multi-block 128B output.
+@export("ct_pbkdf2_sha512_c3_128")
+pub fn ct_pbkdf2_sha512_c3_128(password: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert password.len == 8u64 && salt.len == 8u64 && out.len == 128u64
+    match (try std.crypto.pbkdf2_hmac_sha512_into(password, salt, 3u32, mut out)) { .Ok(_) => 1u64, .Err(_) => 0u64 }
+}
+
+/// PBKDF2-HMAC-SHA512: long secret password (> 128B block size, pre-hash path), public salt, `c = 2`, 64B output.
+@export("ct_pbkdf2_sha512_long_c2")
+pub fn ct_pbkdf2_sha512_long_c2(password: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert password.len == 140u64 && salt.len == 8u64 && out.len == 64u64
+    match (try std.crypto.pbkdf2_hmac_sha512_into(password, salt, 2u32, mut out)) { .Ok(_) => 1u64, .Err(_) => 0u64 }
+}

@@ -1084,6 +1084,19 @@ pub fn main() -> () {
     for i: u64 in 0..64 { h512_or = h512_or | hmac512_out[i] }
     assert h512_or != 0u8
 
+    // PBKDF2: small fixed iteration counts; secret password, public salt.
+    let pbkdf2_out: [u8; 128] = [0u8; 128]
+    let pbkdf2_long: [u8; 140] = [0u8; 140]
+    assert ct_pbkdf2_sha1_c1(a[0..8], b[0..8], mut pbkdf2_out[0..20]) == 1u64
+    assert ct_pbkdf2_sha1_c3_40(a[0..8], b[0..8], mut pbkdf2_out[0..40]) == 1u64
+    assert ct_pbkdf2_sha1_long_c2(pbkdf2_long[0..80], b[0..8], mut pbkdf2_out[0..20]) == 1u64
+    assert ct_pbkdf2_sha256_c1(a[0..8], b[0..8], mut pbkdf2_out[0..32]) == 1u64
+    assert ct_pbkdf2_sha256_c3_64(a[0..8], b[0..8], mut pbkdf2_out[0..64]) == 1u64
+    assert ct_pbkdf2_sha256_long_c2(pbkdf2_long[0..80], b[0..8], mut pbkdf2_out[0..32]) == 1u64
+    assert ct_pbkdf2_sha512_c1(a[0..8], b[0..8], mut pbkdf2_out[0..64]) == 1u64
+    assert ct_pbkdf2_sha512_c3_128(a[0..8], b[0..8], mut pbkdf2_out[0..128]) == 1u64
+    assert ct_pbkdf2_sha512_long_c2(pbkdf2_long[0..140], b[0..8], mut pbkdf2_out[0..64]) == 1u64
+
     assert ct_hkdf_sha256(a, b[0..24], mut hkdf_out) == 1u64
     let hkdf_or: u8 = 0u8
     for i: u64 in 0..32 { hkdf_or = hkdf_or | hkdf_out[i] }
