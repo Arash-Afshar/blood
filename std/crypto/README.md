@@ -29,28 +29,32 @@ unaudited too.
 | BINSEC/Rel | Looks for secret-dependent branches and memory addresses in the compiled code | Linux baseline `x86-64` (SSE2), `BLOOD_LTO=off`, hardware acceleration off, fixed public lengths |
 | `ctgrind` | Runs the code under Valgrind with secrets marked | Linux `x86-64`, only the inputs it runs; `arm64` gets a static `udiv`/`sdiv` check |
 | Wycheproof | Compares results with known test vectors | Skips cases with unsupported parameters |
-| OpenSSL `kdf` | Byte-compares Blood output with `openssl kdf` over a fixed corpus (`tools/openssl-diff`) | Skips when `openssl kdf` is absent; PBKDF2, SCRYPT, and Argon2 so far |
+| OpenSSL `kdf` | Byte-compares Blood output with `openssl kdf` over a fixed corpus (`tools/openssl-diff`, CI `crypto-openssl-diff.yml`) | Skips only when the initial PBKDF2 probe fails; PBKDF2, SCRYPT, and Argon2 so far |
 
 [`pkg/tls/README.md`](../../pkg/tls/README.md#ci-verification-coverage) has the exact counts and gaps.
 
 - **PBKDF2** (`pbkdf2_hmac_sha{1,256,512}`, `pbkdf2_hmac_sha{1,256,512}_into`) is in BINSEC/Rel
   (9 password-secret targets, `secure`/`none`), `ctgrind` (35-suite fail-closed run, 0 Memcheck
-  errors; CI `ubuntu-24.04`), and the OpenSSL `kdf` differential (12 corpus cases). RFC 6070 /
+  errors; CI `ubuntu-24.04`), and the OpenSSL `kdf` differential (17 corpus cases including
+  empty/NUL/64/65-byte passwords). RFC 6070 /
   RFC 7914 unit tests remain the arbiter.
 - **scrypt** (`scrypt`, `scrypt_into`) is in BINSEC/Rel for the Salsa20/8 core and BlockMix
-  (`r=1`) only (`secure`/`none`; the even/odd BlockMix split is on the public block index).
+  (`r=1` and `r=2`) only (`secure`/`none`; the even/odd BlockMix split is on the public block index).
   Full `scrypt_into` is a `ctgrind` known-leak (`--known-scrypt-romix`, CI 1886
   errors / 31 contexts): RFC 7914 `ROMix` indexes `V` at `j = Integerify(X) mod N`,
   which is a password-dependent address and an accepted cache-timing channel, not a
   bug. Full LTO may fold `scrypt_romix` into `scrypt_into`; the cap still admits only
-  Integerify/`V[j]` frames. Any leak outside that `V` load is a bug to fix. OpenSSL `kdf` SCRYPT (`n`/`r`/`p`) covers four small corpus cases;
+  Integerify/`V[j]` lines 384..=389. Any leak outside that `V` load is a bug to fix. OpenSSL `kdf` SCRYPT (`n`/`r`/`p`) covers four small corpus cases;
   RFC 7914 unit tests remain the arbiter. Full `scrypt_into` is not a BINSEC target.
 - **Argon2** (`argon2`, `argon2_into`, `argon2id`, `argon2id_into`) is in BINSEC/Rel for
-  compression `G`, seed `H_0`, and `H'` (`secure`/`none`). `ctgrind` runs Argon2i fail-closed
-  at minimum params (`mem_kib = 8·p`, `t = 1`, `p = 1`). Argon2d and Argon2id are a known-leak
-  (`--known-argon2-fill`, CI 150 errors / 16 contexts): RFC 9106 data-dependent `fill_memory`
+  compression `G`, seed `H_0` (empty `K` and packed secret `K`), and `H'` (32/96/128-byte
+  tags) (`secure`/`none`). `ctgrind` runs Argon2i fail-closed at `p = 1`, `p = 2`, and with
+  secret `K`. Argon2d and Argon2id are a known-leak (`--known-argon2-fill`, CI 150 errors /
+  16 contexts, including `p = 2` and secret `K`): RFC 9106 data-dependent `fill_memory`
   indexing (Argon2id after the first two slices of pass 0) is an accepted cache-timing
-  channel. Any leak outside that indexing is a bug to fix. OpenSSL `kdf` `ARGON2I`/`ARGON2D`/`ARGON2ID` uses `memcost`/`iter`
+  channel. The cap admits only fill-index lines (`a2_index_alpha`, `a2_compress_mem`
+  `mem[ref]`, `a2_run_with_mem` indexing). Any leak in G, H₀, H′, BLAKE2b, or `a2_mod_u64`
+  is a bug to fix. OpenSSL `kdf` `ARGON2I`/`ARGON2D`/`ARGON2ID` uses `memcost`/`iter`
   at `p = 1` (omit `threads`/`lanes`; `threads > 1` needs a thread pool). RFC 9106 unit tests
   remain the arbiter. Full `argon2_into` is not a BINSEC target.
 - **Erasing secrets** has limits. Runtime traps skip `defer`, so a wipe in a `defer` does not run

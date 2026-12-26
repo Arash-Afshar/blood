@@ -152,6 +152,15 @@ Phase 3 done (2026-12-26): T23 local Rel (`argon2_g` / `argon2_h0` /
 (35/0, no cap), T27 CI `--known-argon2-fill` 150/16 only, T29 local
 OpenSSL 4.1.1 (12 PBKDF2 + 4 SCRYPT + 3 ARGON2). Plan complete.
 
+### Audit follow-ups (2026-12-26)
+
+- [x] Branchless Argon2 `a2_mod_u64` / `a2_index_alpha` wrap (secret `j2 % p`, `j1` wrap).
+- [x] Tighten ctgrind caps: named `scrypt_romix` 384..=389 only; Argon2 fill-index lines only
+  (`a2_mod_u64` / G helpers / inlined H₀/H′/G/BLAKE2b rejected).
+- [x] ctgrind Argon2i/d/id at `p = 2` and packed secret `K` (fail-closed i; fill cap d/id).
+- [x] openssl-diff: empty/NUL/64/65-byte PBKDF2 passwords; mid-run I/O is FAIL; CI workflow.
+- [x] BINSEC: `H'` 96/128, `H_0` with packed `K`, BlockMix `r = 2`.
+
 ## Verification layers (all three, per phase)
 
 1. **BINSEC/Rel** (`tools/binsec/`) — symbolic proof over the compiled ELF
@@ -164,7 +173,7 @@ OpenSSL 4.1.1 (12 PBKDF2 + 4 SCRYPT + 3 ARGON2). Plan complete.
 3. **OpenSSL differential** — a standalone tool workspace (pattern:
    `tools/wycheproof/`) that shells out to `openssl kdf` via
    `std.sys.Process.run_status` over a fixed corpus and byte-compares with
-   Blood. Skips cleanly when `openssl` is absent or too old. RFC vectors in
+   Blood. Skips only when the initial PBKDF2 probe fails. RFC vectors in
    `*_tests.blood` arbitrate any disagreement. Wycheproof manifest entries
    are added if the pinned C2SP vectors include the KDF suites.
 
