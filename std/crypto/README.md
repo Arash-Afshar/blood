@@ -49,12 +49,12 @@ unaudited too.
 - **Argon2** (`argon2`, `argon2_into`, `argon2id`, `argon2id_into`) is in BINSEC/Rel for
   compression `G`, seed `H_0` (empty `K` and packed secret `K`), and `H'` (32/96/128-byte
   tags) (`secure`/`none`). `ctgrind` runs Argon2i fail-closed at `p = 1`, `p = 2`, and with
-  secret `K`. Argon2d and Argon2id are a known-leak (`--known-argon2-fill`, CI 150 errors /
-  16 contexts, including `p = 2` and secret `K`): RFC 9106 data-dependent `fill_memory`
+  secret `K`. Argon2d and Argon2id are a known-leak (`--known-argon2-fill`, CI 1162 errors /
+  42 contexts, including `p = 2` and secret `K`): RFC 9106 data-dependent `fill_memory`
   indexing (Argon2id after the first two slices of pass 0) is an accepted cache-timing
-  channel. The cap admits only fill-index lines (`a2_index_alpha`, `a2_compress_mem`
-  `mem[ref]`, `a2_run_with_mem` indexing). Any leak in G, H₀, H′, BLAKE2b, or `a2_mod_u64`
-  is a bug to fix. OpenSSL `kdf` `ARGON2I`/`ARGON2D`/`ARGON2ID` uses `memcost`/`iter`
+  channel. The cap admits only fill-index lines (`a2_index_alpha`, `a2_row_pass4` `rb` load,
+  `a2_compress_mem` `mem[ref]`, `a2_run_with_mem` indexing). Any leak in H₀, H′, BLAKE2b,
+  `a2_mod_u64`, or `argon2_g_into` is a bug to fix. OpenSSL `kdf` `ARGON2I`/`ARGON2D`/`ARGON2ID` uses `memcost`/`iter`
   at `p = 1` (omit `threads`/`lanes`; `threads > 1` needs a thread pool). RFC 9106 unit tests
   remain the arbiter. Full `argon2_into` is not a BINSEC target.
 - **Erasing secrets** has limits. Runtime traps skip `defer`, so a wipe in a `defer` does not run

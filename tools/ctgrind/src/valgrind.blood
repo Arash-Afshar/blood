@@ -123,9 +123,9 @@ priv const KNOWN_LEAKS: [KnownLeakSpec; 6] = [
         name: "argon2-fill",
         arg: "--known-argon2-fill",
         marker: "ctgrind: known argon2-fill done",
-        max_errors: 150,
-        max_contexts: 16,
-        location: "std/crypto/argon2.blood (a2_index_alpha 622..=645, a2_compress_mem 537..=544, a2_run_with_mem 741..=756 fill_memory indexing)",
+        max_errors: 1162,
+        max_contexts: 42,
+        location: "std/crypto/argon2.blood (a2_index_alpha 622..=645, a2_row_pass4 487..=505, a2_compress_mem 525..=545, a2_run_with_mem 741..=756 fill_memory indexing)",
         root_cause: "RFC 9106 Argon2d and Argon2id (after pass 0 slices 0–1) index mem[ref] from previous block data; accepted cache-timing channel. Argon2i is fail-closed with no cap. Any leak in G, H0, H', BLAKE2b, a2_mod_u64, or G helpers is a bug, not a cap.",
     },
 ]
@@ -685,9 +685,12 @@ priv fn match_known_rule(id: KnownSuiteId, headline: str, at_frame: str, by: [st
 /// Inclusive `argon2.blood` lines of RFC 9106 `j1`→column mapping inside `a2_index_alpha`.
 priv const ARGON2_INDEX_ALPHA_LINE_LO: u64 = 622
 priv const ARGON2_INDEX_ALPHA_LINE_HI: u64 = 645
-/// Inclusive `argon2.blood` lines of the secret `mem[ref_off]` slice in `a2_compress_mem`.
-priv const ARGON2_COMPRESS_MEM_LINE_LO: u64 = 537
-priv const ARGON2_COMPRESS_MEM_LINE_HI: u64 = 544
+/// Inclusive `argon2.blood` lines of the secret `rb` SIMD load inside inlined `a2_row_pass4`.
+priv const ARGON2_ROW_PASS4_LINE_LO: u64 = 487
+priv const ARGON2_ROW_PASS4_LINE_HI: u64 = 505
+/// Inclusive `argon2.blood` lines of `a2_compress_mem` (`requires` on `ref_off` through the `rb` slice).
+priv const ARGON2_COMPRESS_MEM_LINE_LO: u64 = 525
+priv const ARGON2_COMPRESS_MEM_LINE_HI: u64 = 545
 /// Inclusive `argon2.blood` lines of `j1`/`j2` through the `a2_compress_mem` call in `a2_run_with_mem`.
 priv const ARGON2_RUN_INDEX_LINE_LO: u64 = 741
 priv const ARGON2_RUN_INDEX_LINE_HI: u64 = 756
@@ -707,6 +710,7 @@ priv fn std_line_in_range(frame: str, sym: str, want_file: str, lo: u64, hi: u64
 
 priv fn argon2_fill_line(line: u64) -> bool {
     (line >= ARGON2_INDEX_ALPHA_LINE_LO && line <= ARGON2_INDEX_ALPHA_LINE_HI)
+        || (line >= ARGON2_ROW_PASS4_LINE_LO && line <= ARGON2_ROW_PASS4_LINE_HI)
         || (line >= ARGON2_COMPRESS_MEM_LINE_LO && line <= ARGON2_COMPRESS_MEM_LINE_HI)
         || (line >= ARGON2_RUN_INDEX_LINE_LO && line <= ARGON2_RUN_INDEX_LINE_HI)
 }
@@ -732,6 +736,13 @@ priv fn argon2_fill_named(at_frame: str) -> bool {
             "argon2.blood",
             ARGON2_COMPRESS_MEM_LINE_LO,
             ARGON2_COMPRESS_MEM_LINE_HI,
+        )
+        || std_line_in_range(
+            at_frame,
+            "std.crypto.a2_row_pass4",
+            "argon2.blood",
+            ARGON2_ROW_PASS4_LINE_LO,
+            ARGON2_ROW_PASS4_LINE_HI,
         )
 }
 

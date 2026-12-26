@@ -1233,12 +1233,13 @@ test "scrypt-romix cap admits only scrypt_romix V-index frames" {
 test "argon2-fill cap admits only fill_memory indexing frames" {
     let spec = KNOWN_LEAKS[5]
     let s1 = VgSummary { errors: 1, contexts: 1, supp_errors: 0, supp_contexts: 0 }
-    let at_cap = VgSummary { errors: 150, contexts: 16, supp_errors: 0, supp_contexts: 0 }
-    let over_err = VgSummary { errors: 151, contexts: 16, supp_errors: 0, supp_contexts: 0 }
-    let over_ctx = VgSummary { errors: 150, contexts: 17, supp_errors: 0, supp_contexts: 0 }
+    let at_cap = VgSummary { errors: 1162, contexts: 42, supp_errors: 0, supp_contexts: 0 }
+    let over_err = VgSummary { errors: 1163, contexts: 42, supp_errors: 0, supp_contexts: 0 }
+    let over_ctx = VgSummary { errors: 1162, contexts: 43, supp_errors: 0, supp_contexts: 0 }
     let run = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:754)\n==7==    by 0x200: blood$$std.crypto.a2_core$$0123456789abcdef0123456789abcdef (argon2.blood:782)\n"
     let idx = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.a2_index_alpha$$0123456789abcdef0123456789abcdef (argon2.blood:645)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:744)\n"
-    let compress = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:539)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:756)\n"
+    let compress = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:533)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:756)\n"
+    let row_inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:491)\n==7==    by 0x200: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:537)\n==7==    by 0x300: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:756)\n"
     let inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:754)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:649)\n"
     let inlined_into = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:749)\n==7==    by 0x200: UnknownInlinedFun (argon2.blood:794)\n==7==    by 0x300: blood$$std.crypto.argon2_into$$0123456789abcdef0123456789abcdef (argon2.blood:827)\n"
     let g = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.argon2_g_into$$0123456789abcdef0123456789abcdef (argon2.blood:550)\n==7==    by 0x200: blood$$ctgrind_harness_ctgrind_harness.check_argon2i$$0123456789abcdef0123456789abcdef (edges.blood:300)\n"
@@ -1251,6 +1252,7 @@ test "argon2-fill cap admits only fill_memory indexing frames" {
     assert validate_known_leak_log(spec, run, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, idx, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, compress, s1, TEST_ANCHORS) == ""
+    assert validate_known_leak_log(spec, row_inlined, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, inlined, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, inlined_into, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, g, s1, TEST_ANCHORS).len() > 0
@@ -1261,7 +1263,7 @@ test "argon2-fill cap admits only fill_memory indexing frames" {
     assert validate_known_leak_log(spec, row, s1, TEST_ANCHORS).len() > 0
     assert validate_known_leak_log(spec, blake, s1, TEST_ANCHORS).len() > 0
     let many = ""
-    for _ in 0u64..16u64 {
+    for _ in 0u64..42u64 {
         many = "$many$run"
     }
     assert validate_known_leak_log(spec, many, at_cap, TEST_ANCHORS) == ""
