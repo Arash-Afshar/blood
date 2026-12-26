@@ -39,6 +39,7 @@ priv enum KnownSuiteId {
     TlsRsaPss,
     TlsRecordOpen,
     ScryptRomix,
+    Argon2Fill,
 }
 
 priv struct KnownLeakSpec {
@@ -66,7 +67,7 @@ priv struct KnownLeakResult {
 /// production declassification hooks or constant-time fixes. Run only when `--include-known-leaks`
 /// is passed; crashes, assertion failures, missing stdout markers, unexpected error kinds,
 /// unexpected stack frames, suppressions, or count increases still fail the run.
-priv const KNOWN_LEAKS: [KnownLeakSpec; 5] = [
+priv const KNOWN_LEAKS: [KnownLeakSpec; 6] = [
     KnownLeakSpec {
         id: .TlsEcMul,
         name: "tls-ec-mul",
@@ -116,6 +117,16 @@ priv const KNOWN_LEAKS: [KnownLeakSpec; 5] = [
         max_contexts: 128,
         location: "std/crypto/scrypt.blood (scrypt_romix V[j] load; j = Integerify(X) mod N)",
         root_cause: "RFC 7914 scryptROMix indexes V at a password-derived j; accepted cache-timing channel. Any leak outside scrypt_romix is a bug, not a cap.",
+    },
+    KnownLeakSpec {
+        id: .Argon2Fill,
+        name: "argon2-fill",
+        arg: "--known-argon2-fill",
+        marker: "ctgrind: known argon2-fill done",
+        max_errors: 65536,
+        max_contexts: 256,
+        location: "std/crypto/argon2.blood (a2_run_with_mem / a2_index_alpha fill_memory indexing)",
+        root_cause: "RFC 9106 Argon2d and Argon2id (after pass 0 slices 0–1) index mem[ref] from previous block data; accepted cache-timing channel. Argon2i is fail-closed with no cap. Any leak outside fill indexing is a bug, not a cap.",
     },
 ]
 
@@ -658,7 +669,34 @@ priv fn match_known_rule(id: KnownSuiteId, headline: str, at_frame: str, by: [st
                 .None
             }
         }
+        .Argon2Fill => {
+            if !is_cond && !is_use8 { return .None }
+            if argon2_fill_at(at_frame) {
+                .Some((0, 256))
+            } else if frame_is_inlined_in(at_frame, "argon2.blood") && argon2_run_in_by(by) {
+                .Some((0, 256))
+            } else {
+                .None
+            }
+        }
     }
+}
+
+priv fn argon2_fill_at(at_frame: str) -> bool {
+    frame_is_std(at_frame, "std.crypto.a2_run_with_mem", "argon2.blood")
+        || frame_is_std(at_frame, "std.crypto.a2_index_alpha", "argon2.blood")
+        || frame_is_std(at_frame, "std.crypto.a2_mod_u64", "argon2.blood")
+        || frame_is_std(at_frame, "std.crypto.a2_compress_mem", "argon2.blood")
+        || frame_is_std(at_frame, "std.crypto.a2_row_pass4", "argon2.blood")
+        || frame_is_std(at_frame, "std.crypto.a2_col_pass4", "argon2.blood")
+        || frame_is_std(at_frame, "std.crypto.a2_wb_2col", "argon2.blood")
+}
+
+priv fn argon2_run_in_by(by: [str]) -> bool {
+    for f in by {
+        if frame_is_std(f, "std.crypto.a2_run_with_mem", "argon2.blood") { return true }
+    }
+    false
 }
 
 priv fn scrypt_romix_in_by(by: [str]) -> bool {

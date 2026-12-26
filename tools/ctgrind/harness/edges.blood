@@ -377,3 +377,48 @@ priv fn audit_scrypt_romix() -> u8 needs { CtgrindSys, std.sys.Stdio } {
     say("ctgrind: known scrypt-romix done\n")
     0
 }
+
+/// RFC 9106 Argon2d and Argon2id at minimum params. Data-dependent `fill_memory`
+/// indexing is the tracked known leak; Argon2i stays fail-closed with no cap.
+priv fn audit_argon2_fill() -> u8 needs { CtgrindSys, std.sys.Stdio } {
+    let salt: [u8; 8] = [0x73u8, 0x6fu8, 0x6du8, 0x65u8, 0x73u8, 0x61u8, 0x6cu8, 0x74u8]
+    let pw: [u8; 8] = [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8]
+    let pw_d = pw
+    CtgrindSys.poison(mut pw_d)
+    let p_d: std.crypto.Argon2Params = std.crypto.Argon2Params {
+        mem_kib: 8u32,
+        iterations: 1u32,
+        parallelism: 1u32,
+        variant: std.crypto.Argon2Variant.Argon2d,
+    }
+    let out_d: [u8; 16] = [0u8; 16]
+    if !((try std.crypto.argon2_into(pw_d, salt, b"", b"", p_d, mut out_d)) is .Ok(_)) {
+        assert false
+        return 1
+    }
+    CtgrindSys.unpoison(mut out_d)
+    assert std.enc.hex_str(out_d) == "06ab7538fdde24e74d35bab31aef7df3"
+
+    let pw_id = pw
+    CtgrindSys.poison(mut pw_id)
+    let p_id: std.crypto.Argon2Params = std.crypto.Argon2Params {
+        mem_kib: 8u32,
+        iterations: 1u32,
+        parallelism: 1u32,
+        variant: std.crypto.Argon2Variant.Argon2id,
+    }
+    let out_id: [u8; 16] = [0u8; 16]
+    let out_id_pub: [u8; 16] = [0u8; 16]
+    if !((try std.crypto.argon2_into(pw_id, salt, b"", b"", p_id, mut out_id)) is .Ok(_))
+        || !((try std.crypto.argon2_into(pw, salt, b"", b"", p_id, mut out_id_pub)) is .Ok(_))
+    {
+        assert false
+        return 1
+    }
+    CtgrindSys.unpoison(mut out_id)
+    assert std.bytes.eq(out_id, out_id_pub)
+    assert std.enc.hex_str(out_id) == "f73a73d271859d21ef45465da12bdf86"
+
+    say("ctgrind: known argon2-fill done\n")
+    0
+}

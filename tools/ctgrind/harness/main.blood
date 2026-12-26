@@ -786,11 +786,11 @@ pub fn main() -> u8 {
         } else if args.len() == 1 {
             args[0].clone()
         } else {
-            std.sys.Stdio.eprintln("usage: ctgrind_harness [--all|--self-test-leak|--self-test-mem-leak|--known-tls-ec-mul|--known-tls-ecdsa-sign|--known-tls-rsa-pss|--known-tls-record-open|--known-scrypt-romix]")
+            std.sys.Stdio.eprintln("usage: ctgrind_harness [--all|--self-test-leak|--self-test-mem-leak|--known-tls-ec-mul|--known-tls-ecdsa-sign|--known-tls-rsa-pss|--known-tls-record-open|--known-scrypt-romix|--known-argon2-fill]")
             return 2
         }
         if mode == "-h" || mode == "--help" {
-            say("usage: ctgrind_harness [--all|--self-test-leak|--self-test-mem-leak|--known-tls-ec-mul|--known-tls-ecdsa-sign|--known-tls-rsa-pss|--known-tls-record-open|--known-scrypt-romix]\n")
+            say("usage: ctgrind_harness [--all|--self-test-leak|--self-test-mem-leak|--known-tls-ec-mul|--known-tls-ecdsa-sign|--known-tls-rsa-pss|--known-tls-record-open|--known-scrypt-romix|--known-argon2-fill]\n")
             return 0
         }
         provide { CtgrindSys } {
@@ -815,6 +815,8 @@ pub fn main() -> u8 {
                 audit_tls_record_open()
             } else if mode == "--known-scrypt-romix" {
                 audit_scrypt_romix()
+            } else if mode == "--known-argon2-fill" {
+                audit_argon2_fill()
             } else {
                 std.sys.Stdio.eprintln("ctgrind: unknown argument: ${mode}")
                 2

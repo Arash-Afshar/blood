@@ -124,8 +124,11 @@ tests.
   is 35 suites. Argon2 floor-div/`mod` uses a restoring loop (no `div`/`idiv`).
 - [ ] T25. Run ctgrind Argon2i suite. Done when: passes, 0 Memcheck
   errors, no cap.
-- [ ] T26. Add ctgrind Argon2d/Argon2id suites with the `fill_memory`
+- [x] T26. Add ctgrind Argon2d/Argon2id suites with the `fill_memory`
   indexing cap scoped to that context only. Done when: committed.
+  `--known-argon2-fill` (`mem_kib=8`, `t=1`, `p=1` Argon2d and Argon2id);
+  cap admits `a2_run_with_mem` / `a2_index_alpha` / compress frames, not
+  `argon2_g_into` or BLAKE2b.
 - [ ] T27. Run ctgrind Argon2d/Argon2id suites. Done when: passes;
   only the `fill_memory` cap is tracked.
 - [ ] T28. Add Argon2 to `tools/openssl-diff` using the T21 result, or
