@@ -1493,7 +1493,8 @@ priv fn lint_k2_symbol_finish_norm(members: [LintMember], raw: str, fmt: blood.d
 /// Pick the definitions the targets name, following V1's `resolve_lint_target` ladder: a
 /// manifest file is skipped, a `.blood` file, a directory (with or without its trailing `/`),
 /// then a verbatim package name (`qv2_target_package`), then verbatim symbols before normalized
-/// package names and normalized symbols. With no target, every non-external definition except `@derive` stubs.
+/// package names and normalized symbols. An unmatched path-shaped spelling (`/` or `\`, or a
+/// Windows drive prefix) is missing, not a symbol. With no target, every non-external definition except `@derive` stubs.
 priv fn lint_k2_select(members: [LintMember], targets: Vec<str>, root: str, observed: Map<str, blood_core.ContentDigest>, program: blood.drive_core.PkgProgram, fmt: blood.diag.RenderFormat) -> Result<LintSel, blood.diag.Rendered> {
     let seen = Set.new<str>()
     let wire_paths: Vec<str> = []

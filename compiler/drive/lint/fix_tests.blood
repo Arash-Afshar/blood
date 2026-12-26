@@ -523,19 +523,45 @@ test "lint package-name targets reject path spellings, renamed member directorie
         assert sel_sub is Result.Ok(ss) && ss.names.len() == 1 && ss.names.contains("sub") && !ss.names.contains("renamed_sub.echo") && ss.any_symbol && ss.wire_paths.len() == 0
         assert lint_k2_target_paths(["sub"], root.clone(), observed, [], program, fmt) is .Full
 
-        // Path-shaped spellings from this subdirectory never escape to the workspace-root member.
+        // Path-shaped spellings from this subdirectory never escape to the workspace-root member
+        // and never widen to a whole-workspace (`.Full`) check.
         let sel_dot = lint_k2_select(k2_members.view_of(), ["./pkg/toml"], root.clone(), observed, program, fmt)
         assert sel_dot is Result.Err(dot_err) && dot_err.code != 0u8 && dot_err.text.contains("./pkg/toml")
-        assert lint_k2_target_paths(["./pkg/toml"], root.clone(), observed, [], program, fmt) is .Full
+        assert lint_k2_target_paths(["./pkg/toml"], root.clone(), observed, [], program, fmt) is .Missing
         let sel_path = lint_k2_select(k2_members.view_of(), ["pkg/toml"], root.clone(), observed, program, fmt)
         assert sel_path is Result.Err(path_err) && path_err.code != 0u8 && path_err.text.contains("pkg/toml")
-        assert lint_k2_target_paths(["pkg/toml"], root.clone(), observed, [], program, fmt) is .Full
+        assert lint_k2_target_paths(["pkg/toml"], root.clone(), observed, [], program, fmt) is .Missing
 
         // The empty target is never a package lookup (even when a member directory is empty).
         let sel_empty = lint_k2_select(k2_members.view_of(), [""], root.clone(), observed, program, fmt)
         assert sel_empty is Result.Err(empty_err) && empty_err.code != 0u8
         assert lint_k2_target_paths([""], root.clone(), observed, [], program, fmt) is .Full
     }
+}
+
+/// A non-`.blood` path next to a real source file must miss, not classify as a symbol and
+/// widen lint to the whole workspace (that path is how `blood lint foo.blood README.md` OOM'd).
+test "lint a markdown path next to a blood file misses instead of checking the whole workspace" {
+    let src = "namespace crypto;\npub fn echo(x: u64) -> u64 { x.clone() }\n"
+    let k2_members: Vec<LintMember> = [
+        lft_k2_member(1, "crypto", "crypto", "echo", "crypto.echo", "std/crypto/argon2.blood"),
+    ]
+    let observed = Map.new<str, blood_core.ContentDigest>()
+    observed.insert("std/crypto/argon2.blood", blood.query.as_digest(blood.ingest.source_digest(src)))
+    let prog = blood.drive_core.PkgProgram { root: Option<blood.drive_core.PackageManifest>.None, files: [], pkgs: [] }
+    let fmt = blood.diag.RenderFormat.Compact
+    assert lint_k2_classify_target("std/crypto/README.md", ".", observed, prog, fmt) is .Missing
+    assert lint_k2_classify_target("std/crypto/argon2.blood", ".", observed, prog, fmt) is .File(f) && f == "std/crypto/argon2.blood"
+    let md = lint_k2_target_paths(["std/crypto/README.md"], ".", observed, [], prog, fmt)
+    assert md is .Missing
+    let mixed = lint_k2_target_paths(["std/crypto/argon2.blood", "std/crypto/README.md"], ".", observed, [], prog, fmt)
+    assert mixed is .Missing
+    let blood_only = lint_k2_target_paths(["std/crypto/argon2.blood"], ".", observed, [], prog, fmt)
+    assert blood_only is LintTargets.Paths(tp) && tp.paths.len() == 1 && tp.paths.contains("std/crypto/argon2.blood")
+    let sel_md = lint_k2_select(k2_members.view_of(), ["std/crypto/README.md"], ".", observed, prog, fmt)
+    assert sel_md is Result.Err(md_err) && md_err.code != 0u8 && md_err.text.contains("std/crypto/README.md")
+    let sel_mixed = lint_k2_select(k2_members.view_of(), ["std/crypto/argon2.blood", "std/crypto/README.md"], ".", observed, prog, fmt)
+    assert sel_mixed is Result.Err(mix_err) && mix_err.code != 0u8 && mix_err.text.contains("std/crypto/README.md")
 }
 
 test "lint target helpers skip fetched .blood/pkgs unless explicitly named" {

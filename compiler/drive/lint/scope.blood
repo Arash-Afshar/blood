@@ -310,6 +310,12 @@ priv fn lint_k2_classify_target(
         if explicit_dir {
             return LintTargetClass.Missing(blood.diag.render_store_error(blood.diag.StoreError.NotFound { what: raw.clone() }, fmt))
         }
+        // Path-shaped spellings that are not observed directories are not symbols.
+        // Falling through to `.Symbol` makes `lint_k2_target_paths` return `.Full` and
+        // check the whole workspace (`blood lint foo.blood README.md` OOM'd that way).
+        if raw.contains("/") || raw.contains("\\") || is_win_drive {
+            return LintTargetClass.Missing(blood.diag.render_store_error(blood.diag.StoreError.NotFound { what: raw.clone() }, fmt))
+        }
     }
     if raw != "" && !is_win_drive && !raw.contains(":") && !raw.contains("/") && !raw.contains("\\") {
         if qv2_target_package(program, raw) is .Some(pkg_name) && pkg_name == raw {
@@ -392,8 +398,8 @@ priv fn lint_k2_has_verbatim_decl(decls: [V2Decl], raw: str) -> bool {
 /// call stays confined to `paths` (manifests, `.blood` files, directories, and package-owned
 /// files where `unwired_export` cannot fire; same-file callees for `checked_arith_in_wrap_helper`
 /// remain in `paths`). Returns `Full` as soon as any target must be resolved as a symbol, and
-/// `Missing` when an explicit file, directory, or package target matches nothing (including a
-/// package with no observed files).
+/// `Missing` when an explicit file, directory, package, or unmatched path-shaped target matches
+/// nothing (including a package with no observed files).
 priv fn lint_k2_target_paths(
     targets: Vec<str>,
     root: str,
