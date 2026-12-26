@@ -77,8 +77,10 @@ tests.
 
 - [x] T13. Add BINSEC targets for the Salsa20/8 core and BlockMix.
   Done when: committed; targets validate.
-- [ ] T14. Run BINSEC on the scrypt core targets. Done when: all
-  `secure`/`none`.
+- [x] T14. Run BINSEC on the scrypt core targets. Done when: all
+  `secure`/`none`. Local Rel: `scrypt_salsa20_8` and `scrypt_blockmix_r1`
+  both `secure`/`none` (686 and 1517 insns); negative-control selftests
+  still caught (`summary: pass`, 31/0).
 - [ ] T15. Add ctgrind scrypt suite (minimum params + realistic set) with
   the ROMix `V`-indexing cap scoped to that one taint context.
   Done when: committed.
