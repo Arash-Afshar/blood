@@ -1196,3 +1196,26 @@ test "TlsRecordOpen accepts inlined ct_eq16 top frame under chacha20_poly1305_op
     assert validate_known_leak_log(rec_spec, bad_no_aead, s1, TEST_ANCHORS).len() > 0
     assert validate_known_leak_log(rec_spec, bad_use8, s1, TEST_ANCHORS).len() > 0
 }
+
+test "scrypt-romix cap admits only scrypt_romix V-index frames" {
+    let spec = KNOWN_LEAKS[4]
+    let s1 = VgSummary { errors: 1, contexts: 1, supp_errors: 0, supp_contexts: 0 }
+    let s128 = VgSummary { errors: 128, contexts: 128, supp_errors: 0, supp_contexts: 0 }
+    let s129 = VgSummary { errors: 129, contexts: 129, supp_errors: 0, supp_contexts: 0 }
+    let romix = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:389)\n==7==    by 0x200: blood$$std.crypto.scrypt_core$$0123456789abcdef0123456789abcdef (scrypt.blood:434)\n"
+    let romix_cond = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:386)\n==7==    by 0x200: blood$$std.crypto.scrypt_into$$0123456789abcdef0123456789abcdef (scrypt.blood:444)\n"
+    let inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (scrypt.blood:389)\n==7==    by 0x200: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:354)\n"
+    let salsa = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.scrypt_salsa20_8$$0123456789abcdef0123456789abcdef (scrypt.blood:211)\n==7==    by 0x200: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:375)\n"
+    let pbkdf = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.pbkdf2_hmac_sha256_into$$0123456789abcdef0123456789abcdef (pbkdf2.blood:10)\n==7==    by 0x200: blood$$std.crypto.scrypt_core$$0123456789abcdef0123456789abcdef (scrypt.blood:432)\n"
+    assert validate_known_leak_log(spec, romix, s1, TEST_ANCHORS) == ""
+    assert validate_known_leak_log(spec, romix_cond, s1, TEST_ANCHORS) == ""
+    assert validate_known_leak_log(spec, inlined, s1, TEST_ANCHORS) == ""
+    assert validate_known_leak_log(spec, salsa, s1, TEST_ANCHORS).len() > 0
+    assert validate_known_leak_log(spec, pbkdf, s1, TEST_ANCHORS).len() > 0
+    let many = ""
+    for _ in 0u64..128u64 {
+        many = "$many$romix"
+    }
+    assert validate_known_leak_log(spec, many, s128, TEST_ANCHORS) == ""
+    assert validate_known_leak_log(spec, "$many$romix", s129, TEST_ANCHORS).contains("exceeded baseline")
+}

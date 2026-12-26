@@ -286,3 +286,67 @@ priv fn check_pbkdf2() needs { CtgrindSys, std.sys.Stdio } {
     assert ok
     say("ok pbkdf2\n")
 }
+
+/// RFC 7914 scrypt with a secret password and public salt. ROMix indexes `V` at
+/// `j = Integerify(X) mod N`; that one taint context is the tracked known leak.
+/// Minimum params (`log_n=1, r=1, p=1`) plus a small realistic set (`log_n=4, r=1, p=1`
+/// and `log_n=2, r=2, p=1`). Output is unpoisoned only after derivation for KATs.
+priv fn audit_scrypt_romix() -> u8 needs { CtgrindSys, std.sys.Stdio } {
+    let salt_pub: [u8; 16] = [0u8; 16]
+    for i in 0u64..16 { salt_pub[i] = ((i * 11 + 1) & 0xff).to_u8() }
+
+    let pw_min: [u8; 2] = [0x70u8, 0x77u8]
+    CtgrindSys.poison(mut pw_min)
+    let .Ok(p_min) = try std.crypto.ScryptParams.new(1u8, 1u32, 1u32) else {
+        assert false
+        return 1
+    }
+    let out_min: [u8; 1] = [0u8; 1]
+    if !((try std.crypto.scrypt_into(pw_min, b"salt", p_min, mut out_min)) is .Ok(_)) {
+        assert false
+        return 1
+    }
+    CtgrindSys.unpoison(mut out_min)
+    assert std.enc.hex_str(out_min) == "a2"
+
+    let pw_r: [u8; 8] = [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8]
+    let pw_r_pub = pw_r
+    CtgrindSys.poison(mut pw_r)
+    let .Ok(p_rfc) = try std.crypto.ScryptParams.new(4u8, 1u32, 1u32) else {
+        assert false
+        return 1
+    }
+    let out_rfc: [u8; 64] = [0u8; 64]
+    let out_rfc_pub: [u8; 64] = [0u8; 64]
+    if !((try std.crypto.scrypt_into(pw_r, b"salt", p_rfc, mut out_rfc)) is .Ok(_))
+        || !((try std.crypto.scrypt_into(pw_r_pub, b"salt", p_rfc, mut out_rfc_pub)) is .Ok(_))
+    {
+        assert false
+        return 1
+    }
+    CtgrindSys.unpoison(mut out_rfc)
+    assert std.bytes.eq(out_rfc, out_rfc_pub)
+
+    let pw_r2: [u8; 8] = [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8]
+    CtgrindSys.poison(mut pw_r2)
+    let .Ok(p_r2) = try std.crypto.ScryptParams.new(2u8, 2u32, 1u32) else {
+        assert false
+        return 1
+    }
+    let out_r2: [u8; 32] = [0u8; 32]
+    if !((try std.crypto.scrypt_into(pw_r2, salt_pub, p_r2, mut out_r2)) is .Ok(_)) {
+        assert false
+        return 1
+    }
+    CtgrindSys.unpoison(mut out_r2)
+    let pub_pw: [u8; 8] = [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8]
+    let out_pub: [u8; 32] = [0u8; 32]
+    if !((try std.crypto.scrypt_into(pub_pw, salt_pub, p_r2, mut out_pub)) is .Ok(_)) {
+        assert false
+        return 1
+    }
+    assert std.bytes.eq(out_r2, out_pub)
+
+    say("ctgrind: known scrypt-romix done\n")
+    0
+}

@@ -38,6 +38,7 @@ priv enum KnownSuiteId {
     TlsEcdsaSign,
     TlsRsaPss,
     TlsRecordOpen,
+    ScryptRomix,
 }
 
 priv struct KnownLeakSpec {
@@ -61,11 +62,11 @@ priv struct KnownLeakResult {
     priv log_path: str,
 }
 
-/// Tracked pre-existing `pkg/tls` paths that cannot yet pass strictly 0-error Valgrind without
+/// Tracked pre-existing paths that cannot yet pass strictly 0-error Valgrind without
 /// production declassification hooks or constant-time fixes. Run only when `--include-known-leaks`
 /// is passed; crashes, assertion failures, missing stdout markers, unexpected error kinds,
 /// unexpected stack frames, suppressions, or count increases still fail the run.
-priv const KNOWN_LEAKS: [KnownLeakSpec; 4] = [
+priv const KNOWN_LEAKS: [KnownLeakSpec; 5] = [
     KnownLeakSpec {
         id: .TlsEcMul,
         name: "tls-ec-mul",
@@ -105,6 +106,16 @@ priv const KNOWN_LEAKS: [KnownLeakSpec; 4] = [
         max_contexts: 81,
         location: "pkg/tls/record.blood (HalfConn.open for AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305); std/crypto/{aes_gcm,chacha20_poly1305}.blood via AeadKey.open; std/bytes.blood via HalfConn.open/copy_open_output",
         root_cause: "single-bit AEAD tag checks, post-auth padding-index decode/truncation, and post-audit copy_open_output reads; 0 errors in rec_last_nonzero",
+    },
+    KnownLeakSpec {
+        id: .ScryptRomix,
+        name: "scrypt-romix",
+        arg: "--known-scrypt-romix",
+        marker: "ctgrind: known scrypt-romix done",
+        max_errors: 65536,
+        max_contexts: 128,
+        location: "std/crypto/scrypt.blood (scrypt_romix V[j] load; j = Integerify(X) mod N)",
+        root_cause: "RFC 7914 scryptROMix indexes V at a password-derived j; accepted cache-timing channel. Any leak outside scrypt_romix is a bug, not a cap.",
     },
 ]
 
@@ -637,7 +648,24 @@ priv fn match_known_rule(id: KnownSuiteId, headline: str, at_frame: str, by: [st
                 .None
             }
         }
+        .ScryptRomix => {
+            if !is_cond && !is_use8 { return .None }
+            if frame_is_std(at_frame, "std.crypto.scrypt_romix", "scrypt.blood") {
+                .Some((0, 128))
+            } else if frame_is_inlined_in(at_frame, "scrypt.blood") && scrypt_romix_in_by(by) {
+                .Some((0, 128))
+            } else {
+                .None
+            }
+        }
     }
+}
+
+priv fn scrypt_romix_in_by(by: [str]) -> bool {
+    for f in by {
+        if frame_is_std(f, "std.crypto.scrypt_romix", "scrypt.blood") { return true }
+    }
+    false
 }
 
 @derive(Copy)

@@ -81,9 +81,11 @@ tests.
   `secure`/`none`. Local Rel: `scrypt_salsa20_8` and `scrypt_blockmix_r1`
   both `secure`/`none` (686 and 1517 insns); negative-control selftests
   still caught (`summary: pass`, 31/0).
-- [ ] T15. Add ctgrind scrypt suite (minimum params + realistic set) with
+- [x] T15. Add ctgrind scrypt suite (minimum params + realistic set) with
   the ROMix `V`-indexing cap scoped to that one taint context.
-  Done when: committed.
+  Done when: committed. `--known-scrypt-romix` (`log_n=1,r=1,p=1`,
+  `log_n=4,r=1,p=1`, `log_n=2,r=2,p=1`); cap admits only `scrypt_romix`
+  frames.
 - [ ] T16. Run ctgrind scrypt suite. Done when: passes with 0 Memcheck
   errors; only the ROMix cap is tracked.
 - [ ] T17. Add scrypt to `tools/openssl-diff` (`SCRYPT` kdfopts).

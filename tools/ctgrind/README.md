@@ -28,7 +28,7 @@ or release archives.
   the driver, lints and builds the harness with `BLOOD_STD_STORE=0` and `--release --symbols`,
   checks the native Valgrind guard (exit `3`), verifies both negative controls exit `42` with
   `1/1` matching taint context, runs all 33 fail-closed suites expecting exit `0` with `0/0`
-  Memcheck errors under `BLOOD_RT_NOCACHE=1 BLOOD_RT_SCRUB=1`, optionally runs the 4 tracked
+  Memcheck errors under `BLOOD_RT_NOCACHE=1 BLOOD_RT_SCRUB=1`, optionally runs the 5 tracked
   non-blocking audit suites (`--include-known-leaks`), runs the fail-closed
   `objdump -d` `div`/`idiv` gate (zero allowlisted instructions), and writes logs plus
   `summary.md` under `--out`.
@@ -68,9 +68,9 @@ or release archives.
     32. `tls_sha_hmac_hkdf_boundaries` (`tls.hkdf_expand_label` at exact `info_len = 128` inline vs `129` cold, `tls.hmac_into` and streaming `tls.Hmac` at exact block-size and block-size+1 keys plus empty message, `tls.hkdf_extract` over-block-size salt, `tls.hkdf_expand` 1 B and empty-info, `tls.hash_into` 56/112 B and 64/128 B, and `tls.Sha2` cross-block `fork`)
     33. `aead_hoisted_and_rekey_boundaries` (`AesGcmHoisted.seal_spans` for AES-128 and AES-256 across powers 1/4/8 and 0..=256 B edges, `chacha20_poly1305_seal_spans` 1..=129 B empty-middle + 1-byte suffix, `tls.HalfConn` 3 consecutive rekeys across all three suites, and direct `tls.AeadKey.new`/`seal`/`zeroize` with `tls.internal.disarm_aead_key` at 0 and 128 B)
   - **2 negative controls:** `--self-test-leak` (branch taint) and `--self-test-mem-leak` (address taint).
-  - **4 tracked known-issue / declassification audit modes (`--include-known-leaks`):**
-    `--known-tls-ec-mul`, `--known-tls-ecdsa-sign`, `--known-tls-rsa-pss`, and
-    `--known-tls-record-open` (see table below).
+  - **5 tracked known-issue / declassification audit modes (`--include-known-leaks`):**
+    `--known-tls-ec-mul`, `--known-tls-ecdsa-sign`, `--known-tls-rsa-pss`,
+    `--known-tls-record-open`, and `--known-scrypt-romix` (see table below).
 - `ctgrind_shim.c` — tiny C shim exposing `blood_ctgrind_poison`, `blood_ctgrind_unpoison`,
   `blood_ctgrind_unpoison_bool`, `blood_ctgrind_unpoison_u64`, and `blood_ctgrind_running`. Kept
   in C solely because Valgrind's `VALGRIND_MAKE_MEM_UNDEFINED`, `VALGRIND_MAKE_MEM_DEFINED`, and
@@ -90,8 +90,8 @@ Optional flags: `--blood PATH`, `--cpu CPU` (defaults to `BLOOD_CPU` or `x86-64-
 off|thin|full` (defaults to `BLOOD_LTO` or `off`), `--arm64-div` (also cross-compile the
 harness IR to `aarch64-unknown-linux-gnu` and run the fail-closed `udiv`/`sdiv` disassembly
 gate), `--arm64-div-only` (run driver/harness checks and the `aarch64` `udiv`/`sdiv` gate
-without Valgrind), `--include-known-leaks` (also runs the 4
-tracked `pkg/tls` audit suites with `--error-limit=no`, enforces each suite's anchored
+without Valgrind), `--include-known-leaks` (also runs the 5
+tracked audit suites with `--error-limit=no`, enforces each suite's anchored
 `ERROR SUMMARY` count cap, per-rule context caps, zero suppressions, and documented error-kind + canonical symbol/file + caller-frame baseline,
 logs full traces, and emits `::warning::` annotations; crashes, assertion failures, missing stdout
 markers, or any unexpected/new error still fail the run).
@@ -148,7 +148,7 @@ manifest's compiler flags (no ARM64 sysroot or linker required), disassembles ev
   `chacha20_poly1305_open`, and `x25519_shared`/`x25519_shared_into` intentionally branch once on
   `ct_eq` (tag validity) or `ct_is_zero_u64` (low-order point). Without production declassification
   hooks, `--all` poisons `*_seal` and `x25519`/`x25519_public` and verifies `open`/`x25519_shared`
-  round-trips with an unpoisoned key copy. The 4 suites below run poisoned secrets under
+  round-trips with an unpoisoned key copy. The 5 suites below run poisoned secrets under
   `--include-known-leaks` (never suppressed or silently skipped; each prints `::warning::` and its
   exact Valgrind summary into `summary.md`, and flags `RESOLVED` if its error count reaches `0` so
   it can be promoted into `--all`):
@@ -159,6 +159,7 @@ manifest's compiler flags (no ARM64 sysroot or linker required), disassembles ev
 | `tls-ecdsa-sign` | 16 / 16 | `ecdsa.blood` (`ec_scalar_accepted`); `sign.blood` (`SignNonce.next_into`, `SignNonce.next48_into`, `ecdsa_*_sign_inner`, `sign_der_integer`) | Scalar/nonce range checks, RFC 6979 `r == 0 \|\| s == 0` retry branch, and `sign_der_integer` on public signature `(r, s)`. Zero errors in RFC 6979 HMAC, scalar ladder, or modular inversion. Promote once those checks and public `(r, s)` are declassified. |
 | `tls-rsa-pss` | 56 / 46 | `rsa_sign.blood` (`rsa_private_validate` incl. inlined `rsa_ct_is_zero`, `rsa_pss_sign_secret`, `rsa_crt_sign` via `rsa_pss_sign_secret`); `mont.blood` (canonical `mont_n0inv` via `rsa_private_validate`); `rsa.blood` (`rsa_below` / 2-context inline cap via `rsa_pss_sign_secret`; `rsa_bits` un-listed) | **Load-time:** `rsa_private_validate` checks and `mont_n0inv` `requires`. **Sign-time:** cached Montgomery inverse check and Bellcore CRT fault check. `rsa_ct_probable_prime` was made constant-time (removed from baseline; zero errors allowed alongside `rsa_ct_exp_mod`, `rsa_ct_mod_bits`, and CRT blinding). Each site carries its own per-rule context cap. |
 | `tls-record-open` | 1590 / 81 | `record.blood` (`HalfConn.open`); `aes_gcm.blood` (`gcm_open_precomputed`, `gcm_open_hw` via `AeadKey.open`); `chacha20_poly1305.blood` (`chacha20_poly1305_open` via `AeadKey.open`); `types.blood` (`RecordKind.from_code` via `HalfConn.open`); `bytes.blood` (`Bytes.byte` / `Bytes.truncate_zeroize` / `memset` gated by `HalfConn.open` or `copy_open_output` caller); `tls.blood` (`copy_open_output`) | Expected single-bit AEAD tag checks and post-auth padding-index decode/truncation plus post-audit `copy_open_output` reads, across all three TLS 1.3 suites (`Aes128GcmSha256`, `Aes256GcmSha384`, `ChaCha20Poly1305Sha256`; each opens a tampered then a valid record with a poisoned traffic secret, plus a 1,420 B stitched ChaCha20-Poly1305 record). Each successful open adds its own post-auth context set; at `lto=full` the AES tag check and `copy_open_output` split into more contexts per call site and inlined post-auth `RecordKind.from_code` branches (`types.blood`) fold 1-for-1 into `HalfConn.open` (`record.blood`, anchored dynamically to the 4 post-auth lines in `HalfConn.open` and the 4 valid-tag call lines in `audit_tls_record_open` with per-site `(r0 <= 1 && r3 <= 2) || (r0 <= 3 && r3 == 0)` and combined `rules #0+#3 <= 12`), while at `lto=off` (in-process libLLVM; plain `--release` defaulted to `-O1` when these caps were recorded, before the plain `--release` default was raised to `-O3`) post-auth `RecordKind.from_code` emits a jump-table `Use of uninitialised value of size 8` (1 per suite) and `Bytes.truncate_zeroize` keeps its length guard and zeroize branch distinct (2 per suite), so caps are the per-rule maxima across the release `cpu` × `lto` matrix. `rec_last_nonzero` was made constant-time (removed from baseline). Each site carries its own per-rule context cap. |
+| `scrypt-romix` | 65536 / 128 | `scrypt.blood` (`scrypt_romix` `V[j]` load; inlined `scrypt.blood` frames only with a `scrypt_romix` caller) | RFC 7914 ROMix indexes `V` at password-derived `j = Integerify(X) mod N`. That data-dependent address is the algorithm's design. Any leak in Salsa20/8, BlockMix, or PBKDF2-HMAC-SHA256 is a bug, not a cap. Counts are an initial upper bound until T16 records the measured baseline. |
 
 - **`KNOWN_ISSUE` never fails CI on its own.** The driver prints `::warning::` for `.Known` and only a
   `.Failed` result (crash, assertion, missing marker, new frame or error kind, suppressions, or a
