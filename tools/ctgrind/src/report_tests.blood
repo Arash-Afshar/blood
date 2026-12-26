@@ -1238,7 +1238,10 @@ test "argon2-fill cap admits only fill_memory indexing frames" {
     let over_ctx = VgSummary { errors: 1162, contexts: 43, supp_errors: 0, supp_contexts: 0 }
     let run = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:754)\n==7==    by 0x200: blood$$std.crypto.a2_core$$0123456789abcdef0123456789abcdef (argon2.blood:782)\n"
     let idx = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.a2_index_alpha$$0123456789abcdef0123456789abcdef (argon2.blood:645)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:744)\n"
-    let compress = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:533)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:756)\n"
+    let compress = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:539)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:756)\n"
+    let compress_req = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:533)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:756)\n"
+    let compress_cond = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:539)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:756)\n"
+    let row_cond = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:491)\n==7==    by 0x200: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:537)\n==7==    by 0x300: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:756)\n"
     let row_inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:491)\n==7==    by 0x200: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:537)\n==7==    by 0x300: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:756)\n"
     let inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:754)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:649)\n"
     let inlined_into = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:749)\n==7==    by 0x200: UnknownInlinedFun (argon2.blood:794)\n==7==    by 0x300: blood$$std.crypto.argon2_into$$0123456789abcdef0123456789abcdef (argon2.blood:827)\n"
@@ -1252,6 +1255,9 @@ test "argon2-fill cap admits only fill_memory indexing frames" {
     assert validate_known_leak_log(spec, run, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, idx, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, compress, s1, TEST_ANCHORS) == ""
+    assert validate_known_leak_log(spec, compress_req, s1, TEST_ANCHORS).len() > 0
+    assert validate_known_leak_log(spec, compress_cond, s1, TEST_ANCHORS).len() > 0
+    assert validate_known_leak_log(spec, row_cond, s1, TEST_ANCHORS).len() > 0
     assert validate_known_leak_log(spec, row_inlined, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, inlined, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, inlined_into, s1, TEST_ANCHORS) == ""

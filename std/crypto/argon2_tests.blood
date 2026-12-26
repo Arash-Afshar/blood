@@ -69,6 +69,23 @@ test "argon2_into, argon2, argon2id_into, and argon2id agree and respect allocat
     assert std.enc.hex_str(out_d.view_of()) == want
 }
 
+test "argon2i and argon2id minimum params with associated data" {
+    let params_id: Argon2Params = Argon2Params { mem_kib: 8u32, iterations: 1u32, parallelism: 1u32 }
+    let params_i: Argon2Params = Argon2Params {
+        mem_kib: 8u32,
+        iterations: 1u32,
+        parallelism: 1u32,
+        variant: Argon2Variant.Argon2i,
+    }
+    let ad: [u8; 12] = [0x04u8; 12]
+    let out_id: [u8; 32] = [0u8; 32]
+    assert (try argon2_into("password", "somesalt", b"", ad, params_id, mut out_id)) is .Ok(())
+    assert std.enc.hex_str(out_id) == "e584900e2c8c36a993c2f8e03cde82653d40016b75f09016fb6a06fbcf97be34"
+    let out_i: [u8; 16] = [0u8; 16]
+    assert (try argon2_into("password", "somesalt", b"", ad, params_i, mut out_i)) is .Ok(())
+    assert std.enc.hex_str(out_i) == "2d5a67a57f919c09ee911ef42d05e1eb"
+}
+
 test "argon2 matches H' variable output-length boundaries" {
     let params: Argon2Params = Argon2Params { mem_kib: 8u32, iterations: 1u32, parallelism: 1u32 }
     assert (a2_check_into("password", "somesalt", b"", b"", params, 4u64, "6b7a947d") ?? false)

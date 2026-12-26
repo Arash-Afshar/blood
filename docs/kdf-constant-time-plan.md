@@ -161,6 +161,10 @@ OpenSSL 4.1.1 (12 PBKDF2 + 4 SCRYPT + 3 ARGON2). Plan complete.
 - [x] ctgrind Argon2i/d/id at `p = 2` and packed secret `K` (fail-closed i; fill cap d/id).
 - [x] openssl-diff: empty/NUL/64/65-byte PBKDF2 passwords; mid-run I/O is FAIL; CI workflow.
 - [x] BINSEC: `H'` 96/128, `H_0` with packed `K`, BlockMix `r = 2`.
+- [x] openssl-diff CI builds OpenSSL 3.4.1; ARGON2 is required (no skip on 3.0).
+- [x] ctgrind poisons Argon2 associated data `X` (fail-closed i; fill cap d/id).
+- [x] argon2-fill cap: CF only on `a2_index_alpha`; uninit-address on `mem[ref]`; no `requires` on secret `ref_off`.
+- [x] `tools/ctgrind/README.md` 35 fail-closed suites / 6 known-leaks.
 
 ## Verification layers (all three, per phase)
 

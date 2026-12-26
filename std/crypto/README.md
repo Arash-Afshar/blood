@@ -29,7 +29,7 @@ unaudited too.
 | BINSEC/Rel | Looks for secret-dependent branches and memory addresses in the compiled code | Linux baseline `x86-64` (SSE2), `BLOOD_LTO=off`, hardware acceleration off, fixed public lengths |
 | `ctgrind` | Runs the code under Valgrind with secrets marked | Linux `x86-64`, only the inputs it runs; `arm64` gets a static `udiv`/`sdiv` check |
 | Wycheproof | Compares results with known test vectors | Skips cases with unsupported parameters |
-| OpenSSL `kdf` | Byte-compares Blood output with `openssl kdf` over a fixed corpus (`tools/openssl-diff`, CI `crypto-openssl-diff.yml`) | Skips only when the initial PBKDF2 probe fails; PBKDF2, SCRYPT, and Argon2 so far |
+| OpenSSL `kdf` | Byte-compares Blood output with `openssl kdf` over a fixed corpus (`tools/openssl-diff`, CI `crypto-openssl-diff.yml`) | Skips only when the initial PBKDF2 probe fails; ARGON2 requires OpenSSL 3.2+ (CI builds 3.4.1); SCRYPT may skip if missing |
 
 [`pkg/tls/README.md`](../../pkg/tls/README.md#ci-verification-coverage) has the exact counts and gaps.
 
@@ -48,14 +48,14 @@ unaudited too.
   RFC 7914 unit tests remain the arbiter. Full `scrypt_into` is not a BINSEC target.
 - **Argon2** (`argon2`, `argon2_into`, `argon2id`, `argon2id_into`) is in BINSEC/Rel for
   compression `G`, seed `H_0` (empty `K` and packed secret `K`), and `H'` (32/96/128-byte
-  tags) (`secure`/`none`). `ctgrind` runs Argon2i fail-closed at `p = 1`, `p = 2`, and with
-  secret `K`. Argon2d and Argon2id are a known-leak (`--known-argon2-fill`, CI 1162 errors /
-  42 contexts, including `p = 2` and secret `K`): RFC 9106 data-dependent `fill_memory`
+  tags) (`secure`/`none`). `ctgrind` runs Argon2i fail-closed at `p = 1`, `p = 2`, secret `K`,
+  and associated data `X`. Argon2d and Argon2id are a known-leak (`--known-argon2-fill`, CI 1162 errors /
+  42 contexts, including `p = 2`, secret `K`, and `X`): RFC 9106 data-dependent `fill_memory`
   indexing (Argon2id after the first two slices of pass 0) is an accepted cache-timing
-  channel. The cap admits only fill-index lines (`a2_index_alpha`, `a2_row_pass4` `rb` load,
-  `a2_compress_mem` `mem[ref]`, `a2_run_with_mem` indexing). Any leak in H₀, H′, BLAKE2b,
-  `a2_mod_u64`, or `argon2_g_into` is a bug to fix. OpenSSL `kdf` `ARGON2I`/`ARGON2D`/`ARGON2ID` uses `memcost`/`iter`
-  at `p = 1` (omit `threads`/`lanes`; `threads > 1` needs a thread pool). RFC 9106 unit tests
+  channel. The cap admits Valgrind CF on `a2_index_alpha` `ct_select`/`cmov` and uninit-address
+  on the `rb` load / `ref_off` only. Any leak in H₀, H′, BLAKE2b,
+  `a2_mod_u64`, `requires`, or `argon2_g_into` is a bug to fix. OpenSSL `kdf` `ARGON2I`/`ARGON2D`/`ARGON2ID` uses `memcost`/`iter`
+  at `p = 1` (omit `threads`/`lanes`; `threads > 1` needs a thread pool; CI OpenSSL 3.4.1). RFC 9106 unit tests
   remain the arbiter. Full `argon2_into` is not a BINSEC target.
 - **Erasing secrets** has limits. Runtime traps skip `defer`, so a wipe in a `defer` does not run
   after a trap. Copies can also remain in registers, spill slots or a caller's stack.

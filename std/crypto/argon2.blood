@@ -531,8 +531,8 @@ priv fn a2_compress_mem(
     mut r: [u64; 128],
     mut z: [u64; 128],
 ) requires prev_off <= mem.len && mem.len - prev_off >= ARGON2_BLOCK_WORDS
-    && ref_off <= mem.len && mem.len - ref_off >= ARGON2_BLOCK_WORDS
     && dst_off <= mem.len && mem.len - dst_off >= ARGON2_BLOCK_WORDS {
+    // `ref_off` is secret for Argon2d/Argon2id; do not `requires` it (that would branch).
     let mask32: simd<u64, 4> = s5_u64x4_splat(0xffff_ffffu64)
     a2_row_pass4(
         mem[prev_off..prev_off + ARGON2_BLOCK_WORDS],
