@@ -56,7 +56,7 @@ passing yet.
   `tools/binsec/scripts/pbkdf2_*.ini`). Done when: committed.
 - [x] T5. Validate BINSEC targets/scripts and build the harness ELF.
   Done when: `tools/binsec` validation passes and the harness builds.
-- [ ] T6. Run BINSEC/Rel on the 9 PBKDF2 targets. Done when: all rows are
+- [x] T6. Run BINSEC/Rel on the 9 PBKDF2 targets. Done when: all rows are
   `secure`/`none`; negative-control selftests still caught.
 - [ ] T7. Commit `tools/openssl-diff/` (tool only, no README yet).
   Done when: committed.
