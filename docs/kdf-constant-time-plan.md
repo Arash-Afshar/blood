@@ -135,8 +135,9 @@ tests.
   fall back to RFC 9106 vectors only and record the gap. Done when:
   committed. Three `p = 1` cases (`ARGON2ID`/`ARGON2I`/`ARGON2D`) with
   `memcost`/`iter`; `threads`/`lanes` omitted.
-- [ ] T29. Run `openssl-diff` Argon2 cases (or RFC 9106 vectors).
-  Done when: byte-identical (or clean skip).
+- [x] T29. Run `openssl-diff` Argon2 cases (or RFC 9106 vectors).
+  Done when: byte-identical (or clean skip). Local OpenSSL 4.1.1:
+  12 PBKDF2 + 4 SCRYPT + 3 ARGON2 cases byte-identical.
 - [ ] T30. Update `std/crypto/README.md` CI table for Argon2. Done when:
   committed.
 - [ ] T31. Phase 3 close-out: re-run T23, T25, T27, T29 in one pass.
