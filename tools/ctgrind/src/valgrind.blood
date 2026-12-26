@@ -113,20 +113,20 @@ priv const KNOWN_LEAKS: [KnownLeakSpec; 6] = [
         name: "scrypt-romix",
         arg: "--known-scrypt-romix",
         marker: "ctgrind: known scrypt-romix done",
-        max_errors: 2566,
-        max_contexts: 41,
-        location: "std/crypto/scrypt.blood (scrypt_romix Integerify/V[j] lines 384..=389 only; LTO may fold romix into scrypt_core/scrypt_into)",
-        root_cause: "RFC 7914 scryptROMix indexes V at a password-derived j; accepted cache-timing channel. Named scrypt_romix frames outside 384..=389, and any leak in Salsa20/8, BlockMix, or PBKDF2-HMAC-SHA256, is a bug, not a cap.",
+        max_errors: 5680,
+        max_contexts: 72,
+        location: "std/crypto/scrypt.blood (scrypt_romix lines marked ctgrind:allow(scrypt_v_*); LTO may fold romix into scrypt_core/scrypt_into)",
+        root_cause: "RFC 7914 scryptROMix indexes V at a password-derived j; accepted cache-timing channel. Any leak on another scrypt_romix line, in Salsa20/8, BlockMix, or PBKDF2-HMAC-SHA256, is a bug, not a cap.",
     },
     KnownLeakSpec {
         id: .Argon2Fill,
         name: "argon2-fill",
         arg: "--known-argon2-fill",
         marker: "ctgrind: known argon2-fill done",
-        max_errors: 1300,
-        max_contexts: 56,
-        location: "std/crypto/argon2.blood (a2_index_alpha 632..=655; a2_row_pass4 487..=505; a2_compress_mem 537..=544; a2_run_with_mem 751..=766; not requires on ref_off)",
-        root_cause: "RFC 9106 Argon2d and Argon2id (after pass 0 slices 0–1) index mem[ref] from previous block data; accepted cache-timing channel. Valgrind CF on ct_select/cmov and on the secret slice/address. Argon2i is fail-closed with no cap. Any leak in G, H0, H', BLAKE2b, a2_mod_u64, requires on ref_off, or G helpers is a bug, not a cap.",
+        max_errors: 5928,
+        max_contexts: 120,
+        location: "std/crypto/argon2.blood (lines marked ctgrind:allow(argon2_*) in a2_index_alpha, a2_run_with_mem, a2_compress_mem, a2_row_pass4)",
+        root_cause: "RFC 9106 Argon2d and Argon2id (after pass 0 slices 0–1) index mem[ref] from previous block data; accepted cache-timing channel. Branches are admitted only on index overflow and bounds checks, addresses only on the four reference-block loads. Argon2i is fail-closed with no cap. Any other leak in the row or column pass, H0, H', BLAKE2b, or a2_mod_u64 is a bug, not a cap.",
     },
 ]
 
@@ -660,50 +660,46 @@ priv fn match_known_rule(id: KnownSuiteId, headline: str, at_frame: str, by: [st
             }
         }
         .ScryptRomix => {
-            if !is_cond && !is_use8 { return .None }
-            if scrypt_romix_v_index_named(at_frame) {
-                .Some((0, 128))
-            } else if scrypt_romix_v_index_inlined(at_frame) && scrypt_romix_in_by(by) {
-                .Some((0, 128))
-            } else {
-                .None
+            for i in 0u64..3u64 {
+                let site = SCRYPT_SITES[i]
+                if kdf_frame_at(at_frame, site.fn_name, "scrypt.blood", anchors.kdf.scrypt[i], scrypt_romix_in_by(by)) {
+                    return kdf_site_rule(site, i, is_cond, is_use8)
+                }
             }
+            .None
         }
         .Argon2Fill => {
-            if argon2_index_alpha_at(at_frame) {
-                if !is_cond && !is_use8 { return .None }
-                if argon2_index_alpha_named(at_frame) || (argon2_index_alpha_inlined(at_frame) && argon2_run_in_by(by)) {
-                    .Some((0, 256))
-                } else {
-                    .None
+            for i in 0u64..10u64 {
+                let site = ARGON2_SITES[i]
+                if kdf_frame_at(at_frame, site.fn_name, "argon2.blood", anchors.kdf.argon2[i], argon2_run_in_by(by)) {
+                    return kdf_site_rule(site, i, is_cond, is_use8)
                 }
-            } else if argon2_fill_addr_at(at_frame) {
-                if !is_cond && !is_use8 { return .None }
-                if argon2_fill_addr_named(at_frame) || (argon2_fill_addr_inlined(at_frame) && argon2_run_in_by(by)) {
-                    .Some((1, 256))
-                } else {
-                    .None
-                }
-            } else {
-                .None
             }
+            .None
         }
     }
 }
 
-/// Inclusive `argon2.blood` lines of RFC 9106 `j1`→column mapping inside `a2_index_alpha`.
-priv const ARGON2_INDEX_ALPHA_LINE_LO: u64 = 632
-priv const ARGON2_INDEX_ALPHA_LINE_HI: u64 = 655
-/// Inclusive `argon2.blood` lines of the secret `rb` SIMD load inside inlined `a2_row_pass4`.
-priv const ARGON2_ROW_PASS4_LINE_LO: u64 = 487
-priv const ARGON2_ROW_PASS4_LINE_HI: u64 = 505
-/// Inclusive `argon2.blood` lines of the `mem[ref_off]` slice / `G` call in `a2_compress_mem`
-/// (not the public `prev_off`/`dst_off` `requires`).
-priv const ARGON2_COMPRESS_MEM_LINE_LO: u64 = 537
-priv const ARGON2_COMPRESS_MEM_LINE_HI: u64 = 544
-/// Inclusive `argon2.blood` lines of `j1`/`j2` through the `a2_compress_mem` call in `a2_run_with_mem`.
-priv const ARGON2_RUN_INDEX_LINE_LO: u64 = 751
-priv const ARGON2_RUN_INDEX_LINE_HI: u64 = 766
+/// Offset separating a site's address-use rule from its branch rule in the 32 rule counters.
+priv const KDF_USE8_RULE_BASE: u64 = 16
+
+/// Rule and context cap for one error kind at an anchored KDF site; `.None` when the site does not
+/// admit that kind.
+priv fn kdf_site_rule(site: KdfSite, idx: u64, is_cond: bool, is_use8: bool) -> Option<(u64, u64)> {
+    if is_cond && site.cond_cap > 0 { return .Some((idx, site.cond_cap)) }
+    if is_use8 && site.use8_cap > 0 { return .Some((KDF_USE8_RULE_BASE + idx, site.use8_cap)) }
+    .None
+}
+
+/// True when `at_frame` is exactly `want_file:line_no`, either in the named `std.crypto` function
+/// or inlined below an expected KDF caller. A zero `line_no` (unresolved anchor) never matches.
+priv fn kdf_frame_at(at_frame: str, fn_name: str, want_file: str, line_no: u64, inlined_ok: bool) -> bool {
+    if line_no == 0 { return false }
+    match std_frame_line(at_frame, "std.crypto.$fn_name", want_file) {
+        .Some(line) => line == line_no
+        .None => inlined_ok && frame_is_inlined_at(at_frame, want_file, line_no)
+    }
+}
 
 priv fn std_frame_line(frame: str, sym: str, want_file: str) -> Option<u64> {
     if !frame_is_std(frame, sym, want_file) { return .None }
@@ -713,73 +709,6 @@ priv fn std_frame_line(frame: str, sym: str, want_file: str) -> Option<u64> {
     frame_file_line(frame, sp, want_file)
 }
 
-priv fn std_line_in_range(frame: str, sym: str, want_file: str, lo: u64, hi: u64) -> bool {
-    let .Some(line) = std_frame_line(frame, sym, want_file) else { return false }
-    line >= lo && line <= hi
-}
-
-priv fn argon2_index_alpha_line(line: u64) -> bool {
-    line >= ARGON2_INDEX_ALPHA_LINE_LO && line <= ARGON2_INDEX_ALPHA_LINE_HI
-}
-
-priv fn argon2_fill_addr_line(line: u64) -> bool {
-    (line >= ARGON2_ROW_PASS4_LINE_LO && line <= ARGON2_ROW_PASS4_LINE_HI)
-        || (line >= ARGON2_COMPRESS_MEM_LINE_LO && line <= ARGON2_COMPRESS_MEM_LINE_HI)
-        || (line >= ARGON2_RUN_INDEX_LINE_LO && line <= ARGON2_RUN_INDEX_LINE_HI)
-}
-
-priv fn argon2_index_alpha_named(at_frame: str) -> bool {
-    std_line_in_range(
-        at_frame,
-        "std.crypto.a2_index_alpha",
-        "argon2.blood",
-        ARGON2_INDEX_ALPHA_LINE_LO,
-        ARGON2_INDEX_ALPHA_LINE_HI,
-    )
-}
-
-priv fn argon2_index_alpha_inlined(at_frame: str) -> bool {
-    let .Some(line) = inlined_line_in(at_frame, "argon2.blood") else { return false }
-    argon2_index_alpha_line(line)
-}
-
-priv fn argon2_index_alpha_at(at_frame: str) -> bool {
-    argon2_index_alpha_named(at_frame) || argon2_index_alpha_inlined(at_frame)
-}
-
-priv fn argon2_fill_addr_named(at_frame: str) -> bool {
-    std_line_in_range(
-        at_frame,
-        "std.crypto.a2_run_with_mem",
-        "argon2.blood",
-        ARGON2_RUN_INDEX_LINE_LO,
-        ARGON2_RUN_INDEX_LINE_HI,
-    )
-        || std_line_in_range(
-            at_frame,
-            "std.crypto.a2_compress_mem",
-            "argon2.blood",
-            ARGON2_COMPRESS_MEM_LINE_LO,
-            ARGON2_COMPRESS_MEM_LINE_HI,
-        )
-        || std_line_in_range(
-            at_frame,
-            "std.crypto.a2_row_pass4",
-            "argon2.blood",
-            ARGON2_ROW_PASS4_LINE_LO,
-            ARGON2_ROW_PASS4_LINE_HI,
-        )
-}
-
-priv fn argon2_fill_addr_inlined(at_frame: str) -> bool {
-    let .Some(line) = inlined_line_in(at_frame, "argon2.blood") else { return false }
-    argon2_fill_addr_line(line)
-}
-
-priv fn argon2_fill_addr_at(at_frame: str) -> bool {
-    argon2_fill_addr_named(at_frame) || argon2_fill_addr_inlined(at_frame)
-}
-
 priv fn argon2_run_in_by(by: [str]) -> bool {
     for f in by {
         if frame_is_std(f, "std.crypto.a2_run_with_mem", "argon2.blood") { return true }
@@ -787,33 +716,6 @@ priv fn argon2_run_in_by(by: [str]) -> bool {
         if frame_is_std(f, "std.crypto.argon2_into", "argon2.blood") { return true }
     }
     false
-}
-
-/// Inclusive `scrypt.blood` lines of RFC 7914 Integerify + `V[j]` XOR inside `scrypt_romix`
-/// (`int_off` through `v[v_off + k]`). Salsa20/8 and BlockMix must stay outside this span.
-priv const SCRYPT_ROMIX_V_LINE_LO: u64 = 384
-priv const SCRYPT_ROMIX_V_LINE_HI: u64 = 389
-
-priv fn inlined_line_in(frame: str, want_file: str) -> Option<u64> {
-    if !frame_is_inlined_in(frame, want_file) { return .None }
-    let sp = std.text.find_byte_in(frame, 0, frame.len(), ' ')
-    if sp == 0 || sp + 1 >= frame.len() { return .None }
-    frame_file_line(frame, sp, want_file)
-}
-
-priv fn scrypt_romix_v_index_named(at_frame: str) -> bool {
-    std_line_in_range(
-        at_frame,
-        "std.crypto.scrypt_romix",
-        "scrypt.blood",
-        SCRYPT_ROMIX_V_LINE_LO,
-        SCRYPT_ROMIX_V_LINE_HI,
-    )
-}
-
-priv fn scrypt_romix_v_index_inlined(at_frame: str) -> bool {
-    let .Some(line) = inlined_line_in(at_frame, "scrypt.blood") else { return false }
-    line >= SCRYPT_ROMIX_V_LINE_LO && line <= SCRYPT_ROMIX_V_LINE_HI
 }
 
 priv fn scrypt_romix_in_by(by: [str]) -> bool {
@@ -875,7 +777,7 @@ priv fn check_known_context(
     at_frame: str,
     by: [str],
     anchors: KnownAnchors,
-    mut counts: [u64; 16],
+    mut counts: [u64; 32],
     mut rec_sites: RecordOpenSites,
 ) -> str {
     match match_known_rule(spec.id, headline, at_frame, by, anchors) {
@@ -925,7 +827,7 @@ priv fn scan_vg_records(log: str, want_contexts: u64, check_known: bool, spec: K
     let cur_head = ""
     let cur_at = ""
     let cur_by: Vec<str> = []
-    let rule_counts: [u64; 16] = [0; 16]
+    let rule_counts: [u64; 32] = [0; 32]
     let rec_sites = empty_record_open_sites()
     let n = log.len()
     let pos: u64 = 0

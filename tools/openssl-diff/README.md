@@ -49,6 +49,9 @@ SCRYPT still skips its section when that algorithm is missing. ARGON2 is require
 (OpenSSL 3.2+); Ubuntu 24.04's OpenSSL 3.0 is not enough. CI
 `.github/workflows/crypto-openssl-diff.yml` builds OpenSSL 3.4.1 for the Argon2 kdf.
 
+`--strict` turns both skips into failures (exit 1). CI always passes it, so a missing or broken
+OpenSSL fails the job.
+
 Where OpenSSL is present and `kdf` works, a mismatch prints Blood vs OpenSSL hex and exits 1.
 
 Success prints `openssl-diff: PASS (N PBKDF2 + M SCRYPT + K ARGON2 cases match OpenSSL)`

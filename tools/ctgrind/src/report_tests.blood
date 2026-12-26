@@ -12,9 +12,15 @@ priv const TEST_REC_OPEN_ANCHORS: RecordOpenAnchors = RecordOpenAnchors {
     valid_call_lines: [631, 644, 659, 673],
 }
 
+priv const TEST_KDF_ANCHORS: KdfAnchors = KdfAnchors {
+    argon2: [655, 656, 662, 774, 548, 495, 498, 499, 500, 501],
+    scrypt: [390, 391, 392],
+}
+
 priv const TEST_ANCHORS: KnownAnchors = KnownAnchors {
     rsa: TEST_RSA_ANCHORS,
     rec_open: TEST_REC_OPEN_ANCHORS,
+    kdf: TEST_KDF_ANCHORS,
 }
 
 
@@ -841,7 +847,7 @@ test "find_anchor_hit and load_rsa_anchors resolve unique comment anchors and fa
         .Ok(v) => v,
         .Err(_) => { assert false; empty_rsa_anchors() },
     }
-    let a_ka = KnownAnchors { rsa: a, rec_open: empty_record_open_anchors() }
+    let a_ka = KnownAnchors { rsa: a, rec_open: empty_record_open_anchors(), kdf: empty_kdf_anchors() }
     assert a_ka.rsa.is_zero_line == 8
     assert a_ka.rsa.validate_zero_lines[0] == 10 && a_ka.rsa.validate_zero_lines[4] == 14 && a_ka.rsa.validate_zero_lines[8] == 18
     // Prefix IDs and trailing tokens do not match.
@@ -940,7 +946,7 @@ test "find_anchor_hit and load_rsa_anchors resolve unique comment anchors and fa
             .Ok(v) => v,
             .Err(_) => { assert false; empty_rsa_anchors() },
         }
-        let live_ka = KnownAnchors { rsa: live, rec_open: empty_record_open_anchors() }
+        let live_ka = KnownAnchors { rsa: live, rec_open: empty_record_open_anchors(), kdf: empty_kdf_anchors() }
         let at_live = "UnknownInlinedFun (rsa_sign.blood:${live_ka.rsa.is_zero_line})"
         let by_live: [str; 3] = ["UnknownInlinedFun (rsa_sign.blood:${live_ka.rsa.validate_zero_lines[4]})", "UnknownInlinedFun (types.blood:586)", audit_rsa]
         assert match_known_rule(.TlsRsaPss, VG_COND_JUMP, at_live, by_live, live_ka) is .Some((6, 10))
@@ -1197,86 +1203,105 @@ test "TlsRecordOpen accepts inlined ct_eq16 top frame under chacha20_poly1305_op
     assert validate_known_leak_log(rec_spec, bad_use8, s1, TEST_ANCHORS).len() > 0
 }
 
-test "scrypt-romix cap admits only scrypt_romix V-index frames" {
-    let spec = KNOWN_LEAKS[4]
-    let s1 = VgSummary { errors: 1, contexts: 1, supp_errors: 0, supp_contexts: 0 }
-    let at_cap = VgSummary { errors: 2566, contexts: 41, supp_errors: 0, supp_contexts: 0 }
-    let over_err = VgSummary { errors: 2567, contexts: 41, supp_errors: 0, supp_contexts: 0 }
-    let over_ctx = VgSummary { errors: 2566, contexts: 42, supp_errors: 0, supp_contexts: 0 }
-    let romix = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:389)\n==7==    by 0x200: blood$$std.crypto.scrypt_core$$0123456789abcdef0123456789abcdef (scrypt.blood:434)\n"
-    let romix_cond = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:386)\n==7==    by 0x200: blood$$std.crypto.scrypt_into$$0123456789abcdef0123456789abcdef (scrypt.blood:444)\n"
-    let inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (scrypt.blood:389)\n==7==    by 0x200: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:354)\n"
-    let inlined_into = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (scrypt.blood:387)\n==7==    by 0x200: UnknownInlinedFun (scrypt.blood:434)\n==7==    by 0x300: blood$$std.crypto.scrypt_into$$0123456789abcdef0123456789abcdef (scrypt.blood:451)\n"
-    let salsa = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.scrypt_salsa20_8$$0123456789abcdef0123456789abcdef (scrypt.blood:211)\n==7==    by 0x200: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:375)\n"
-    let named_blockmix = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:375)\n==7==    by 0x200: blood$$std.crypto.scrypt_core$$0123456789abcdef0123456789abcdef (scrypt.blood:434)\n"
-    let named_salsa_line = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:211)\n==7==    by 0x200: blood$$std.crypto.scrypt_core$$0123456789abcdef0123456789abcdef (scrypt.blood:434)\n"
-    let salsa_inlined_into = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (scrypt.blood:211)\n==7==    by 0x200: blood$$std.crypto.scrypt_into$$0123456789abcdef0123456789abcdef (scrypt.blood:451)\n"
-    let pbkdf = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.pbkdf2_hmac_sha256_into$$0123456789abcdef0123456789abcdef (pbkdf2.blood:10)\n==7==    by 0x200: blood$$std.crypto.scrypt_core$$0123456789abcdef0123456789abcdef (scrypt.blood:432)\n"
-    assert validate_known_leak_log(spec, romix, s1, TEST_ANCHORS) == ""
-    assert validate_known_leak_log(spec, romix_cond, s1, TEST_ANCHORS) == ""
-    assert validate_known_leak_log(spec, inlined, s1, TEST_ANCHORS) == ""
-    assert validate_known_leak_log(spec, inlined_into, s1, TEST_ANCHORS) == ""
-    assert validate_known_leak_log(spec, salsa, s1, TEST_ANCHORS).len() > 0
-    assert validate_known_leak_log(spec, named_blockmix, s1, TEST_ANCHORS).len() > 0
-    assert validate_known_leak_log(spec, named_salsa_line, s1, TEST_ANCHORS).len() > 0
-    assert validate_known_leak_log(spec, salsa_inlined_into, s1, TEST_ANCHORS).len() > 0
-    assert validate_known_leak_log(spec, pbkdf, s1, TEST_ANCHORS).len() > 0
-    let many = ""
-    for _ in 0u64..41u64 {
-        many = "$many$romix"
-    }
-    assert validate_known_leak_log(spec, many, at_cap, TEST_ANCHORS) == ""
-    assert validate_known_leak_log(spec, many, over_err, TEST_ANCHORS).contains("exceeded baseline")
-    assert validate_known_leak_log(spec, many, over_ctx, TEST_ANCHORS).contains("exceeded baseline")
+priv fn vg_ctx(head: str, at_frame: str, by: str) -> str {
+    "==7== $head\n==7==    at 0x100: $at_frame\n==7==    by 0x200: $by\n"
 }
 
-test "argon2-fill cap admits only fill_memory indexing frames" {
-    let spec = KNOWN_LEAKS[5]
-    let s1 = VgSummary { errors: 1, contexts: 1, supp_errors: 0, supp_contexts: 0 }
-    let at_cap = VgSummary { errors: 1300, contexts: 56, supp_errors: 0, supp_contexts: 0 }
-    let over_err = VgSummary { errors: 1301, contexts: 56, supp_errors: 0, supp_contexts: 0 }
-    let over_ctx = VgSummary { errors: 1300, contexts: 57, supp_errors: 0, supp_contexts: 0 }
-    let run = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:764)\n==7==    by 0x200: blood$$std.crypto.a2_core$$0123456789abcdef0123456789abcdef (argon2.blood:792)\n"
-    let idx = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.a2_index_alpha$$0123456789abcdef0123456789abcdef (argon2.blood:655)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:754)\n"
-    let compress = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:539)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:766)\n"
-    let compress_req = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:533)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:766)\n"
-    let compress_cond = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:539)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:766)\n"
-    let row_cond = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:491)\n==7==    by 0x200: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:537)\n==7==    by 0x300: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:766)\n"
-    let row_inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:491)\n==7==    by 0x200: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:537)\n==7==    by 0x300: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:766)\n"
-    let inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:764)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:659)\n"
-    let inlined_into = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:759)\n==7==    by 0x200: UnknownInlinedFun (argon2.blood:804)\n==7==    by 0x300: blood$$std.crypto.argon2_into$$0123456789abcdef0123456789abcdef (argon2.blood:832)\n"
-    let g = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.argon2_g_into$$0123456789abcdef0123456789abcdef (argon2.blood:550)\n==7==    by 0x200: blood$$ctgrind_harness_ctgrind_harness.check_argon2i$$0123456789abcdef0123456789abcdef (edges.blood:300)\n"
-    let g_inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:550)\n==7==    by 0x200: blood$$std.crypto.argon2_into$$0123456789abcdef0123456789abcdef (argon2.blood:832)\n"
-    let h0_inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:282)\n==7==    by 0x200: blood$$std.crypto.argon2_into$$0123456789abcdef0123456789abcdef (argon2.blood:832)\n"
-    let hp_inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:337)\n==7==    by 0x200: blood$$std.crypto.argon2_into$$0123456789abcdef0123456789abcdef (argon2.blood:832)\n"
-    let modu = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.a2_mod_u64$$0123456789abcdef0123456789abcdef (argon2.blood:219)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:753)\n"
-    let modu_inlined = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:219)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:753)\n"
-    let kernel = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.argon2_mod_u64_into$$0123456789abcdef0123456789abcdef (argon2.blood:611)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:753)\n"
-    let row = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.a2_row_pass4$$0123456789abcdef0123456789abcdef (argon2.blood:480)\n==7==    by 0x200: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:537)\n"
-    let blake = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.blake2b_into$$0123456789abcdef0123456789abcdef (blake2b.blood:521)\n==7==    by 0x200: blood$$std.crypto.a2_h0_into$$0123456789abcdef0123456789abcdef (argon2.blood:289)\n"
-    assert validate_known_leak_log(spec, run, s1, TEST_ANCHORS) == ""
-    assert validate_known_leak_log(spec, idx, s1, TEST_ANCHORS) == ""
-    assert validate_known_leak_log(spec, compress, s1, TEST_ANCHORS) == ""
-    assert validate_known_leak_log(spec, compress_req, s1, TEST_ANCHORS).len() > 0
-    assert validate_known_leak_log(spec, compress_cond, s1, TEST_ANCHORS) == ""
-    assert validate_known_leak_log(spec, row_cond, s1, TEST_ANCHORS) == ""
-    assert validate_known_leak_log(spec, row_inlined, s1, TEST_ANCHORS) == ""
-    assert validate_known_leak_log(spec, inlined, s1, TEST_ANCHORS) == ""
-    assert validate_known_leak_log(spec, inlined_into, s1, TEST_ANCHORS) == ""
-    assert validate_known_leak_log(spec, g, s1, TEST_ANCHORS).len() > 0
-    assert validate_known_leak_log(spec, g_inlined, s1, TEST_ANCHORS).len() > 0
-    assert validate_known_leak_log(spec, h0_inlined, s1, TEST_ANCHORS).len() > 0
-    assert validate_known_leak_log(spec, hp_inlined, s1, TEST_ANCHORS).len() > 0
-    assert validate_known_leak_log(spec, modu, s1, TEST_ANCHORS).len() > 0
-    assert validate_known_leak_log(spec, modu_inlined, s1, TEST_ANCHORS).len() > 0
-    assert validate_known_leak_log(spec, kernel, s1, TEST_ANCHORS).len() > 0
-    assert validate_known_leak_log(spec, row, s1, TEST_ANCHORS).len() > 0
-    assert validate_known_leak_log(spec, blake, s1, TEST_ANCHORS).len() > 0
-    let many = ""
-    for _ in 0u64..56u64 {
-        many = "$many$run"
+priv fn std_frame(sym: str, file: str, line: u64) -> str {
+    "blood$$std.crypto.$sym$$0123456789abcdef0123456789abcdef ($file:$line)"
+}
+
+priv fn repeat_ctx(ctx: str, n: u64) -> str {
+    let out = ""
+    for _ in 0u64..n { out = "$out$ctx" }
+    out
+}
+
+priv fn known_ctx_err(spec: KnownLeakSpec, log: str, contexts: u64) -> str {
+    validate_known_leak_log(spec, log, VgSummary { errors: contexts, contexts, supp_errors: 0, supp_contexts: 0 }, TEST_ANCHORS)
+}
+
+/// Checks each site: the admitted error kinds pass named and inlined up to the site cap and fail
+/// one past it, and the kinds with a zero cap fail.
+priv fn check_kdf_site(spec: KnownLeakSpec, site: KdfSite, file: str, line: u64, caller: str) {
+    let by = std_frame(caller, file, 900)
+    let named = std_frame(site.fn_name, file, line)
+    let inlined = "UnknownInlinedFun ($file:$line)"
+    let kinds: [(str, u64); 2] = [(VG_COND_JUMP, site.cond_cap), (VG_USE_UNINIT8, site.use8_cap)]
+    for (head, cap) in kinds {
+        let a = vg_ctx(head, named, by)
+        let b = vg_ctx(head, inlined, by)
+        if cap == 0 {
+            assert known_ctx_err(spec, a, 1).contains("outside documented baseline")
+            assert known_ctx_err(spec, b, 1).contains("outside documented baseline")
+        } else {
+            assert known_ctx_err(spec, a, 1) == ""
+            assert known_ctx_err(spec, b, 1) == ""
+            assert known_ctx_err(spec, repeat_ctx(b, cap), cap) == ""
+            assert known_ctx_err(spec, repeat_ctx(b, cap + 1), cap + 1).contains("exceeded baseline cap")
+        }
+        assert known_ctx_err(spec, vg_ctx(head, inlined, "main (main.blood:1)"), 1).len() > 0
+        assert known_ctx_err(spec, vg_ctx(head, std_frame("blake2b_into", file, line), by), 1).len() > 0
+        assert validate_known_leak_log(spec, a, VgSummary { errors: 1, contexts: 1, supp_errors: 0, supp_contexts: 0 }, empty_known_anchors()).len() > 0
     }
-    assert validate_known_leak_log(spec, many, at_cap, TEST_ANCHORS) == ""
-    assert validate_known_leak_log(spec, many, over_err, TEST_ANCHORS).contains("exceeded baseline")
-    assert validate_known_leak_log(spec, many, over_ctx, TEST_ANCHORS).contains("exceeded baseline")
+}
+
+test "KDF site caps bound each error kind and sum to the suite context caps" {
+    let scrypt_sum: u64 = 0
+    for i in 0u64..3u64 {
+        let site = SCRYPT_SITES[i]
+        check_kdf_site(KNOWN_LEAKS[4], site, "scrypt.blood", TEST_KDF_ANCHORS.scrypt[i], "scrypt_core")
+        assert site.cond_cap % SCRYPT_POISONED_CALLS == 0 && site.use8_cap % SCRYPT_POISONED_CALLS == 0
+        scrypt_sum += site.cond_cap + site.use8_cap
+    }
+    assert scrypt_sum == KNOWN_LEAKS[4].max_contexts
+    let argon2_sum: u64 = 0
+    for i in 0u64..10u64 {
+        let site = ARGON2_SITES[i]
+        check_kdf_site(KNOWN_LEAKS[5], site, "argon2.blood", TEST_KDF_ANCHORS.argon2[i], "a2_run_with_mem")
+        assert site.cond_cap % ARGON2_POISONED_CALLS == 0 && site.use8_cap % ARGON2_POISONED_CALLS == 0
+        argon2_sum += site.cond_cap + site.use8_cap
+    }
+    assert argon2_sum == KNOWN_LEAKS[5].max_contexts
+}
+
+test "KDF known-leak suites reject every unanchored line" {
+    let argon2_rejected: u64 = 0
+    let scrypt_rejected: u64 = 0
+    for line in 1u64..900u64 {
+        let anchored = false
+        for a in TEST_KDF_ANCHORS.argon2 { if a == line { anchored = true } }
+        if !anchored {
+            let by = std_frame("a2_run_with_mem", "argon2.blood", 776)
+            let branch = known_ctx_err(KNOWN_LEAKS[5], vg_ctx(VG_COND_JUMP, "UnknownInlinedFun (argon2.blood:$line)", by), 1)
+            let load = known_ctx_err(KNOWN_LEAKS[5], vg_ctx(VG_USE_UNINIT8, std_frame("a2_row_pass4", "argon2.blood", line), by), 1)
+            if branch.len() > 0 && load.len() > 0 { argon2_rejected += 1 }
+        }
+        if line < 390 || line > 392 {
+            let by = std_frame("scrypt_core", "scrypt.blood", 451)
+            let branch = known_ctx_err(KNOWN_LEAKS[4], vg_ctx(VG_COND_JUMP, "UnknownInlinedFun (scrypt.blood:$line)", by), 1)
+            let load = known_ctx_err(KNOWN_LEAKS[4], vg_ctx(VG_USE_UNINIT8, std_frame("scrypt_romix", "scrypt.blood", line), by), 1)
+            if branch.len() > 0 && load.len() > 0 { scrypt_rejected += 1 }
+        }
+    }
+    assert argon2_rejected == 899 - 10
+    assert scrypt_rejected == 899 - 3
+}
+
+test "KDF anchors fail closed when missing, duplicated, moved, or on the wrong statement" {
+    let site = SCRYPT_SITES[0]
+    let good = "priv fn scrypt_romix(a: u64) {\n    let v_off: u64 = j * block_words // ctgrind:allow(scrypt_v_off)\n}\n"
+    assert resolve_kdf_site(good, site) is .Ok(2)
+    assert resolve_kdf_site("// pad\n$good", site) is .Ok(3)
+    assert resolve_kdf_site("priv fn scrypt_romix(a: u64) {\n    let v_off: u64 = j * block_words\n}\n", site) is .Err(_)
+    assert resolve_kdf_site("priv fn scrypt_romix(a: u64) {\n    x() // ctgrind:allow(scrypt_v_off)\n}\n", site) is .Err(_)
+    assert resolve_kdf_site("priv fn scrypt_romix(a: u64) {\n    x()\n}\npriv fn other() {\n    let v_off: u64 = j * block_words // ctgrind:allow(scrypt_v_off)\n}\n", site) is .Err(_)
+    assert resolve_kdf_site("priv fn scrypt_romix(a: u64) {\n    let v_off: u64 = j * block_words // ctgrind:allow(scrypt_v_off)\n    let w: u64 = j * block_words // ctgrind:allow(scrypt_v_off)\n}\n", site) is .Err(_)
+    // Live std sources resolve cleanly (driver runs tests from tools/ctgrind).
+    provide { std.sys.SystemFs } {
+        let argon2_src = std.text.from_utf8(std.sys.Fs.read("../../std/crypto/argon2.blood")?)?
+        assert load_argon2_anchors(argon2_src) is .Ok(_)
+        let scrypt_src = std.text.from_utf8(std.sys.Fs.read("../../std/crypto/scrypt.blood")?)?
+        assert load_scrypt_anchors(scrypt_src) is .Ok(_)
+    }
 }

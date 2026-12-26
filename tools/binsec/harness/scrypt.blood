@@ -7,7 +7,7 @@ namespace binsec_harness;
 @export("ct_scrypt_salsa20_8")
 pub fn ct_scrypt_salsa20_8(mut block: [u8]) -> u64 {
     assert block.len == 64u64
-    std.crypto.scrypt_salsa20_8_into(mut block)
+    std.crypto.internal.scrypt_salsa20_8_into(mut block)
     1u64
 }
 
@@ -15,7 +15,7 @@ pub fn ct_scrypt_salsa20_8(mut block: [u8]) -> u64 {
 @export("ct_scrypt_blockmix_r1")
 pub fn ct_scrypt_blockmix_r1(src: [u8], mut dst: [u8]) -> u64 {
     assert src.len == 128u64 && dst.len == 128u64
-    std.crypto.scrypt_blockmix_r1_into(src, mut dst)
+    std.crypto.internal.scrypt_blockmix_r1_into(src, mut dst)
     1u64
 }
 
@@ -23,6 +23,6 @@ pub fn ct_scrypt_blockmix_r1(src: [u8], mut dst: [u8]) -> u64 {
 @export("ct_scrypt_blockmix_r2")
 pub fn ct_scrypt_blockmix_r2(src: [u8], mut dst: [u8]) -> u64 {
     assert src.len == 256u64 && dst.len == 256u64
-    std.crypto.scrypt_blockmix_r2_into(src, mut dst)
+    std.crypto.internal.scrypt_blockmix_r2_into(src, mut dst)
     1u64
 }

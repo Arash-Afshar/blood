@@ -109,7 +109,7 @@ test "argon2 matches H' variable output-length boundaries" {
 test "argon2 G, H0, and H' kernels match RFC 9106 encoding" {
     let params: Argon2Params = Argon2Params { mem_kib: 8u32, iterations: 1u32, parallelism: 1u32 }
     let h0: [u8; 64] = [0u8; 64]
-    argon2_h0_into("password", "somesalt", b"", b"", params, 32u32, mut h0)
+    std.crypto.internal.argon2_h0_into("password", "somesalt", b"", b"", params, 32u32, mut h0)
 
     let msg: std.bytes.Bytes = std.bytes.Bytes.with_capacity(52)
     msg.push_u32_le(1u32)
@@ -134,8 +134,8 @@ test "argon2 G, H0, and H' kernels match RFC 9106 encoding" {
     y[0] = 2u8
     let g_xy: [u8; 1024] = [0u8; 1024]
     let g_yx: [u8; 1024] = [0u8; 1024]
-    argon2_g_into(x, y, mut g_xy)
-    argon2_g_into(y, x, mut g_yx)
+    std.crypto.internal.argon2_g_into(x, y, mut g_xy)
+    std.crypto.internal.argon2_g_into(y, x, mut g_yx)
     assert std.bytes.eq(g_xy, g_yx)
     let g_or: u8 = 0u8
     for i in 0u64..1024u64 {
@@ -144,7 +144,7 @@ test "argon2 G, H0, and H' kernels match RFC 9106 encoding" {
     assert g_or != 0u8
 
     let hp: [u8; 32] = [0u8; 32]
-    argon2_h_prime_into(g_xy, mut hp)
+    std.crypto.internal.argon2_h_prime_into(g_xy, mut hp)
     let c_buf: [u8; 1028] = [0u8; 1028]
     std.bytes.store_u32_le_slice(mut c_buf, 0, 32u32)
     let _ = std.slice.copy_bytes(mut c_buf[4..1028], g_xy)
@@ -154,10 +154,37 @@ test "argon2 G, H0, and H' kernels match RFC 9106 encoding" {
 
     let num5: [u8; 8] = [5u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]
     let rem: [u8; 8] = [0u8; 8]
-    argon2_mod_u64_into(num5, 2u64, mut rem)
+    std.crypto.internal.argon2_mod_u64_into(num5, 2u64, mut rem)
     assert rem[0] == 1u8
     for i in 1u64..8u64 {
         assert rem[i] == 0u8
+    }
+}
+
+test "a2_mod_u64 matches the restoring division at boundary values" {
+    let dens: [u64; 14] = [
+        1u64, 2u64, 3u64, 4u64, 5u64, 6u64, 7u64, 255u64, 256u64, 16_777_214u64, 16_777_215u64,
+        0x8000_0000_0000_0000u64, 0x8000_0000_0000_0001u64, 0xffff_ffff_ffff_ffffu64,
+    ]
+    for den in dens {
+        let recip: u64 = a2_mod_recip(den)
+        let top: u64 = a2_div_u64(0xffff_ffffu64, den) * den
+        let nums: [u64; 11] = [
+            0u64, 1u64, den.wrapping_sub(1u64), den, den.wrapping_add(1u64), top.wrapping_sub(1u64), top,
+            0xffff_ffffu64, 0x1234_5678_9abc_def0u64, 0xffff_ffff_ffff_fffeu64, 0xffff_ffff_ffff_ffffu64,
+        ]
+        for num in nums {
+            let want: u64 = num.wrapping_sub(a2_div_u64(num, den).wrapping_mul(den))
+            assert a2_mod_u64(num, den, recip) == want
+        }
+    }
+    for den in 1u64..65u64 {
+        let recip: u64 = a2_mod_recip(den)
+        for num in 0u64..200u64 {
+            let high: u64 = 0xffff_ffffu64 - num
+            assert a2_mod_u64(num, den, recip) == num - a2_div_u64(num, den) * den
+            assert a2_mod_u64(high, den, recip) == high - a2_div_u64(high, den) * den
+        }
     }
 }
 

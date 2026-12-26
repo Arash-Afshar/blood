@@ -91,5 +91,5 @@ jobs:
             export BLOOD_OBJ_CACHE=0
             blood load --stage-only --db .db .
             blood build --db .db openssl_diff.main -o openssl-diff
-            ./openssl-diff
+            ./openssl-diff --strict
           )

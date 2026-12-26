@@ -322,8 +322,9 @@ priv fn scrypt_blockmix(
 /// RFC 7914 §3 Salsa20/8 Core on a 64-byte little-endian block in place.
 ///
 /// Fixed-size, fixed-address kernel for BINSEC/Rel (`tools/binsec`); the 64-byte length is public.
-pub fn scrypt_salsa20_8_into(mut block: [u8]) requires block.len == 64u64 {
+pub fn std.crypto.internal.scrypt_salsa20_8_into(mut block: [u8]) requires block.len == 64u64 {
     let words: [u32; 16] = [0u32; 16]
+    defer std.mem.volatile_zero_slice(mut words)
     for k in 0u64..SCRYPT_SALSA_WORDS {
         words[k] = std.bytes.load_u32_le(block, k * 4u64)
     }
@@ -337,12 +338,14 @@ pub fn scrypt_salsa20_8_into(mut block: [u8]) requires block.len == 64u64 {
 ///
 /// The even/odd split is on the public block index. Used as a BINSEC/Rel kernel
 /// (`tools/binsec`); ROMix's secret `V` indexing is not part of this function.
-pub fn scrypt_blockmix_r1_into(src: [u8], mut dst: [u8]) requires src.len == 128u64 && dst.len == 128u64 {
+pub fn std.crypto.internal.scrypt_blockmix_r1_into(src: [u8], mut dst: [u8]) requires src.len == 128u64 && dst.len == 128u64 {
     let xy: [u32; 64] = [0u32; 64]
+    defer std.mem.volatile_zero_slice(mut xy)
     for k in 0u64..32u64 {
         xy[k] = std.bytes.load_u32_le(src, k * 4u64)
     }
     let x_blk: [u32; 16] = [0u32; 16]
+    defer std.mem.volatile_zero_slice(mut x_blk)
     scrypt_blockmix(mut xy, 0u64, 32u64, 1u64, mut x_blk)
     for k in 0u64..32u64 {
         std.bytes.store_u32_le_slice(mut dst, k * 4u64, xy[32u64 + k])
@@ -384,9 +387,9 @@ priv fn scrypt_romix(
         let int_off: u64 = cur_off + int_rel
         let int_val: u64 = xy[int_off].to_u64() | (xy[int_off + 1u64].to_u64() << 32u64)
         let j: u64 = int_val & mask
-        let v_off: u64 = j * block_words
-        for k in 0u64..block_words {
-            xy[cur_off + k] = xy[cur_off + k] ^ v[v_off + k]
+        let v_off: u64 = j * block_words // ctgrind:allow(scrypt_v_off)
+        for k in 0u64..block_words { // ctgrind:allow(scrypt_v_loop)
+            xy[cur_off + k] = xy[cur_off + k] ^ v[v_off + k] // ctgrind:allow(scrypt_v_xor)
         }
         let next_off: u64 = block_words - cur_off
         scrypt_blockmix(mut xy, cur_off, next_off, r, mut x_blk)
@@ -402,12 +405,14 @@ priv fn scrypt_romix(
 ///
 /// The even/odd split is on the public block index. Used as a BINSEC/Rel kernel
 /// (`tools/binsec`); ROMix's secret `V` indexing is not part of this function.
-pub fn scrypt_blockmix_r2_into(src: [u8], mut dst: [u8]) requires src.len == 256u64 && dst.len == 256u64 {
+pub fn std.crypto.internal.scrypt_blockmix_r2_into(src: [u8], mut dst: [u8]) requires src.len == 256u64 && dst.len == 256u64 {
     let xy: [u32; 128] = [0u32; 128]
+    defer std.mem.volatile_zero_slice(mut xy)
     for k in 0u64..64u64 {
         xy[k] = std.bytes.load_u32_le(src, k * 4u64)
     }
     let x_blk: [u32; 16] = [0u32; 16]
+    defer std.mem.volatile_zero_slice(mut x_blk)
     scrypt_blockmix(mut xy, 0u64, 64u64, 2u64, mut x_blk)
     for k in 0u64..64u64 {
         std.bytes.store_u32_le_slice(mut dst, k * 4u64, xy[64u64 + k])

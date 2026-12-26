@@ -9,8 +9,9 @@
 /// is a bug to fix in `std/crypto/`, never a test to delete.
 ///
 /// The tool skips cleanly (exit 0, "skipped") when `openssl` is not on PATH
-/// or does not support `kdf`, so CI on machines without OpenSSL stays green
-/// without silently dropping the check where OpenSSL is present.
+/// or does not support `kdf`, so a machine without OpenSSL can still run it.
+/// `--strict` turns every skip into a failure (exit 1). CI passes it, so a
+/// broken OpenSSL install cannot pass without comparing anything.
 namespace openssl_diff
 
 /// One PBKDF2 differential case: digest name as OpenSSL expects it, the
@@ -310,8 +311,20 @@ priv fn openssl_kdf_available() -> bool needs { std.sys.Process } {
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.SystemProcess, std.sys.SystemStdio } {
+    provide { std.sys.SystemEnv, std.sys.SystemProcess, std.sys.SystemStdio } {
+    let strict = false
+    for arg in std.os.args() {
+        if arg != "--strict" {
+            std.sys.Stdio.eprintln("usage: openssl-diff [--strict]")
+            return 2
+        }
+        strict = true
+    }
     if !openssl_kdf_available() {
+        if strict {
+            std.sys.Stdio.write_out("openssl-diff: FAIL openssl kdf PBKDF2 not available (--strict)\n") ?? ()
+            return 1
+        }
         std.sys.Stdio.write_out("openssl-diff: skipped (openssl kdf not available)\n") ?? ()
         return 0
     }
@@ -431,6 +444,9 @@ pub fn main() -> u8 {
             }
             scrypt_checked = scrypt_checked + 1
         }
+    } else if strict {
+        std.sys.Stdio.write_out("openssl-diff: FAIL openssl kdf SCRYPT not available (--strict)\n") ?? ()
+        return 1
     }
     let argon2_checked: u64 = 0
     if !openssl_argon2_available() {

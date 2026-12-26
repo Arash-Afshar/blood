@@ -190,7 +190,7 @@ test "scrypt Salsa20/8 Core and BlockMix r=1 match RFC 7914 §8 and §9; r=2 is 
     for i in 0u64..64u64 {
         salsa_block[i] = salsa_in.view_of()[i]
     }
-    scrypt_salsa20_8_into(mut salsa_block)
+    std.crypto.internal.scrypt_salsa20_8_into(mut salsa_block)
     assert std.enc.hex_str(salsa_block) == "a41f859c6608cc993b81cacb020cef05044b2181a2fd337dfd7b1c6396682f29b4393168e3c9e6bcfe6bc5b7a06d96bae424cc102c91745c24ad673dc7618f81"
 
     let mix_in = std.bytes.Bytes.with_capacity(128)
@@ -200,7 +200,7 @@ test "scrypt Salsa20/8 Core and BlockMix r=1 match RFC 7914 §8 and §9; r=2 is 
     for i in 0u64..128u64 {
         mix_src[i] = mix_in.view_of()[i]
     }
-    scrypt_blockmix_r1_into(mix_src, mut mix_dst)
+    std.crypto.internal.scrypt_blockmix_r1_into(mix_src, mut mix_dst)
     assert std.enc.hex_str(mix_dst) == "a41f859c6608cc993b81cacb020cef05044b2181a2fd337dfd7b1c6396682f29b4393168e3c9e6bcfe6bc5b7a06d96bae424cc102c91745c24ad673dc7618f8120edc975323881a80540f64c162dcd3c21077cfe5f8d5fe2b1a4168f953678b77d3b3d803b60e4ab920996e59b4d53b65d2a225877d5edf5842cb9f14eefe425"
 
     let mix2_src: [u8; 256] = [0u8; 256]
@@ -209,8 +209,8 @@ test "scrypt Salsa20/8 Core and BlockMix r=1 match RFC 7914 §8 and §9; r=2 is 
     for i in 0u64..256u64 {
         mix2_src[i] = (i * 7u64 + 3u64).to_u8()
     }
-    scrypt_blockmix_r2_into(mix2_src, mut mix2_dst)
-    scrypt_blockmix_r2_into(mix2_src, mut mix2_again)
+    std.crypto.internal.scrypt_blockmix_r2_into(mix2_src, mut mix2_dst)
+    std.crypto.internal.scrypt_blockmix_r2_into(mix2_src, mut mix2_again)
     assert std.bytes.eq(mix2_dst, mix2_again)
     assert !std.bytes.eq(mix2_dst, mix2_src)
 }

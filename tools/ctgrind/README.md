@@ -100,10 +100,10 @@ markers, or any unexpected/new error still fail the run).
 
 ## CI & Release Triggers
 
-- **`.github/workflows/crypto-ctgrind.yml`** — fast single-config check (`x86-64-v3`, `lto=off`)
-  built — including the driver's own `lint-driver` and `test-driver` checks — in a disposable workspace against the checkout's `std` with the pinned Linux seed on path-filtered `push` to `dev` (see the workflow for the full filter), path-filtered `pull_request`
+- **`.github/workflows/crypto-ctgrind.yml`** — 2×3 matrix (`cpu: [x86-64-v3, generic]` ×
+  `lto: [off, thin, full]`), built — including the driver's own `lint-driver` and `test-driver` checks — in a disposable workspace against the checkout's `std` with the pinned Linux seed on path-filtered `push` to `dev` (see the workflow for the full filter), path-filtered `pull_request`
   (`tools/ctgrind/**`, `std/crypto/**`, `std/bits.blood`, `std/bytes.blood`, `std/hash.blood`, `std/mem.blood`, `std/cli/**`, `pkg/verify/**`, `pkg/tls/**`, the workflow file, and `.github/release/{seed.json,seed.sh,lib.sh}`), and
-  `workflow_dispatch` (selectable `blood_cpu` and `blood_lto`).
+  `workflow_dispatch` (one selected `blood_cpu` / `blood_lto` pair).
 - **`.github/workflows/compiler-release.yml`** — release-only `crypto-ctgrind` 2×3 matrix
   (`cpu: [x86-64-v3, generic]` × `lto: [off, thin, full]`) running against the **newly built shipping
   Linux compiler archive** (verified against `needs.build.outputs.{manifest_digest,archive_sha256}`
@@ -143,9 +143,9 @@ manifest's compiler flags (no ARM64 sysroot or linker required), disassembles ev
   stack-spill/indexed-load issue was fixed on `main`, so all 13 fail-closed suites at the time
   passed on `--cpu generic` with the updated shipping compiler (`lto=off` and `lto=full`, included
   in `v0.0.9+`); the fail-closed set was later expanded to 35 suites.
-  `crypto-ctgrind.yml` runs fast `x86-64-v3` / `lto=off` by default (with `workflow_dispatch`
-  selectable CPU/LTO), while `compiler-release.yml` gates both `x86-64-v3` and `generic` against
-  the newly built compiler.
+  `crypto-ctgrind.yml` runs `x86-64-v3` and `generic` at `lto=off`, `thin`, and `full` on pull
+  requests and pushes (`workflow_dispatch` runs one selected pair), and `compiler-release.yml` runs
+  the same six cells against the newly built compiler.
 - **Single-bit declassification & pre-existing `pkg/tls` findings:** `aes_gcm_open`,
   `chacha20_poly1305_open`, and `x25519_shared`/`x25519_shared_into` intentionally branch once on
   `ct_eq` (tag validity) or `ct_is_zero_u64` (low-order point). Without production declassification
@@ -161,14 +161,23 @@ manifest's compiler flags (no ARM64 sysroot or linker required), disassembles ev
 | `tls-ecdsa-sign` | 16 / 16 | `ecdsa.blood` (`ec_scalar_accepted`); `sign.blood` (`SignNonce.next_into`, `SignNonce.next48_into`, `ecdsa_*_sign_inner`, `sign_der_integer`) | Scalar/nonce range checks, RFC 6979 `r == 0 \|\| s == 0` retry branch, and `sign_der_integer` on public signature `(r, s)`. Zero errors in RFC 6979 HMAC, scalar ladder, or modular inversion. Promote once those checks and public `(r, s)` are declassified. |
 | `tls-rsa-pss` | 56 / 46 | `rsa_sign.blood` (`rsa_private_validate` incl. inlined `rsa_ct_is_zero`, `rsa_pss_sign_secret`, `rsa_crt_sign` via `rsa_pss_sign_secret`); `mont.blood` (canonical `mont_n0inv` via `rsa_private_validate`); `rsa.blood` (`rsa_below` / 2-context inline cap via `rsa_pss_sign_secret`; `rsa_bits` un-listed) | **Load-time:** `rsa_private_validate` checks and `mont_n0inv` `requires`. **Sign-time:** cached Montgomery inverse check and Bellcore CRT fault check. `rsa_ct_probable_prime` was made constant-time (removed from baseline; zero errors allowed alongside `rsa_ct_exp_mod`, `rsa_ct_mod_bits`, and CRT blinding). Each site carries its own per-rule context cap. |
 | `tls-record-open` | 1590 / 81 | `record.blood` (`HalfConn.open`); `aes_gcm.blood` (`gcm_open_precomputed`, `gcm_open_hw` via `AeadKey.open`); `chacha20_poly1305.blood` (`chacha20_poly1305_open` via `AeadKey.open`); `types.blood` (`RecordKind.from_code` via `HalfConn.open`); `bytes.blood` (`Bytes.byte` / `Bytes.truncate_zeroize` / `memset` gated by `HalfConn.open` or `copy_open_output` caller); `tls.blood` (`copy_open_output`) | Expected single-bit AEAD tag checks and post-auth padding-index decode/truncation plus post-audit `copy_open_output` reads, across all three TLS 1.3 suites (`Aes128GcmSha256`, `Aes256GcmSha384`, `ChaCha20Poly1305Sha256`; each opens a tampered then a valid record with a poisoned traffic secret, plus a 1,420 B stitched ChaCha20-Poly1305 record). Each successful open adds its own post-auth context set; at `lto=full` the AES tag check and `copy_open_output` split into more contexts per call site and inlined post-auth `RecordKind.from_code` branches (`types.blood`) fold 1-for-1 into `HalfConn.open` (`record.blood`, anchored dynamically to the 4 post-auth lines in `HalfConn.open` and the 4 valid-tag call lines in `audit_tls_record_open` with per-site `(r0 <= 1 && r3 <= 2) || (r0 <= 3 && r3 == 0)` and combined `rules #0+#3 <= 12`), while at `lto=off` (in-process libLLVM; plain `--release` defaulted to `-O1` when these caps were recorded, before the plain `--release` default was raised to `-O3`) post-auth `RecordKind.from_code` emits a jump-table `Use of uninitialised value of size 8` (1 per suite) and `Bytes.truncate_zeroize` keeps its length guard and zeroize branch distinct (2 per suite), so caps are the per-rule maxima across the release `cpu` × `lto` matrix. `rec_last_nonzero` was made constant-time (removed from baseline). Each site carries its own per-rule context cap. |
-| `scrypt-romix` | 2566 / 41 | `scrypt.blood` (`scrypt_romix` Integerify/`V[j]` lines 384..=389, named or inlined with a `scrypt_romix` / `scrypt_core` / `scrypt_into` caller) | RFC 7914 ROMix indexes `V` at password-derived `j = Integerify(X) mod N`. That data-dependent address is the algorithm's design. Full LTO may fold `scrypt_romix` into `scrypt_into`. Named `scrypt_romix` frames outside 384..=389, and any leak in Salsa20/8, BlockMix, or PBKDF2-HMAC-SHA256, is a bug, not a cap. Caps are the measured CI baseline (`crypto-ctgrind.yml` `ubuntu-24.04`, `9f2ce9f37`, including `p = 2`). |
-| `argon2-fill` | 1300 / 56 | `argon2.blood` (`a2_index_alpha` 632..=655; `a2_row_pass4` 487..=505; `a2_compress_mem` 537..=544; `a2_run_with_mem` 751..=766; inlined with an `a2_run_with_mem` / `a2_core` / `argon2_into` caller). `requires` on `ref_off` is not admitted. | RFC 9106 Argon2d and Argon2id (after pass 0 slices 0–1) index `mem[ref]` from previous block data. That data-dependent address is the algorithm's design. Valgrind flags `ct_select`/`cmov` in `a2_index_alpha` and CF on the secret slice. Argon2i is fail-closed with no cap (`p = 1`, `p = 2`, secret `K`, associated data `X`, 96-byte tag). Any leak in H₀, H′, BLAKE2b, `a2_mod_u64`, or `argon2_g_into` is a bug, not a cap. Caps are the measured CI baseline (`crypto-ctgrind.yml` `ubuntu-24.04`, `c03fc917c`). |
+| `scrypt-romix` | 5680 / 72 | `scrypt.blood` `scrypt_romix`, only the 3 lines marked `ctgrind:allow(scrypt_v_*)`, named or inlined with a `scrypt_romix` / `scrypt_core` / `scrypt_into` caller | RFC 7914 ROMix indexes `V` at password-derived `j = Integerify(X) mod N`. That data-dependent address is the algorithm's design. The vectorized XOR loop also branches on `j` in its trip-count and alias checks. Any leak on another line, or in Salsa20/8, BlockMix, or PBKDF2-HMAC-SHA256, is a bug, not a cap. |
+| `argon2-fill` | 5928 / 120 | `argon2.blood`, only the 10 lines marked `ctgrind:allow(argon2_*)` in `a2_index_alpha`, `a2_run_with_mem`, `a2_compress_mem`, and `a2_row_pass4`, named or inlined with an `a2_run_with_mem` / `a2_core` / `argon2_into` caller | RFC 9106 Argon2d and Argon2id (after pass 0 slices 0–1) index `mem[ref]` from previous block data. That data-dependent address is the algorithm's design. Branches are admitted on index overflow checks, the `ref_off` bounds check, and the inlined `rb.len` contract; address uses only on the four reference-block loads. Argon2i is fail-closed with no cap (`p = 1`, `p = 2`, secret `K`, associated data `X`, 96-byte tag). Any other leak in the row or column pass, H₀, H′, BLAKE2b, or `a2_mod_u64` is a bug, not a cap. |
 
+- **KDF caps are derived, not measured.** `ARGON2_SITES` and `SCRYPT_SITES` in `src/anchors.blood`
+  give each anchored line a context cap per error kind: the secret-dependent instructions on that
+  line, taken as the larger of the `x86-64-v3` and `generic` builds at `lto=off`, times the suite's
+  poisoned calls (6 for `argon2-fill`, 4 for `scrypt-romix`). The suite context cap is their sum,
+  and the error cap bounds how often those instructions run. CI measured 1300 / 56 (`argon2-fill`)
+  and 2566 / 41 (`scrypt-romix`) on `x86-64-v3` / `lto=off`, before the lines were anchored, so the
+  caps leave slack on that cell. No KDF numbers have been measured yet for the other five cells. A
+  cell that exceeds a cap or reports another line fails; inspect the new site before changing the
+  table.
 - **`KNOWN_ISSUE` never fails CI on its own.** The driver prints `::warning::` for `.Known` and only a
   `.Failed` result (crash, assertion, missing marker, new frame or error kind, suppressions, or a
   count above a suite or per-rule cap) clears the overall status. Promoting poisoned `open`,
   ECDSA/RSA-PSS signing, and EC scalar multiplication into the fail-closed `--all` set needs
   ctgrind-only declassification hooks in `std/crypto/` and `pkg/tls/` first (tag-verify bit,
   post-auth padding index, scalar range checks, public signature serialization). That is a separate
-  change; until then the caps above are pinned to the measured per-rule maxima across the release
+  change; until then the `tls-*` caps above are pinned to the measured per-rule maxima across the release
   `cpu` × `lto` matrix (`x86-64-v3`/`generic` × `off`/`thin`/`full`) so any new leak site fails the run.

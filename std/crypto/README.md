@@ -41,22 +41,23 @@ unaudited too.
   RFC 7914 unit tests remain the arbiter.
 - **scrypt** (`scrypt`, `scrypt_into`) is in BINSEC/Rel for the Salsa20/8 core and BlockMix
   (`r=1` and `r=2`) only (`secure`/`none`; the even/odd BlockMix split is on the public block index).
-  Full `scrypt_into` is a `ctgrind` known-leak (`--known-scrypt-romix`, CI 2566
-  errors / 41 contexts): RFC 7914 `ROMix` indexes `V` at `j = Integerify(X) mod N`,
-  which is a password-dependent address and an accepted cache-timing channel, not a
-  bug. Full LTO may fold `scrypt_romix` into `scrypt_into`; the cap still admits only
-  Integerify/`V[j]` lines 384..=389. Any leak outside that `V` load is a bug to fix. OpenSSL `kdf` SCRYPT (`n`/`r`/`p`) covers five small corpus cases including `p = 2`;
+  Full `scrypt_into` is a `ctgrind` known-leak (`--known-scrypt-romix`): RFC 7914 `ROMix`
+  indexes `V` at `j = Integerify(X) mod N`, which is a password-dependent address and an accepted
+  cache-timing channel, not a bug. Full LTO may fold `scrypt_romix` into `scrypt_into`. The check
+  admits only the three `scrypt_romix` lines marked `ctgrind:allow(scrypt_v_*)`, each with its own
+  cap. Any other leak is a bug to fix. OpenSSL `kdf` SCRYPT (`n`/`r`/`p`) covers five small corpus
+  cases including `p = 2`;
   RFC 7914 unit tests remain the arbiter. Full `scrypt_into` is not a BINSEC target.
 - **Argon2** (`argon2`, `argon2_into`, `argon2id`, `argon2id_into`) is in BINSEC/Rel for
   compression `G`, seed `H_0` (empty `K`, packed secret `K`, packed associated data `X`),
-  branchless `argon2_mod_u64_into`, and `H'` (32/96/128-byte
+  branchless `std.crypto.internal.argon2_mod_u64_into`, and `H'` (32/96/128-byte
   tags) (`secure`/`none`). `ctgrind` runs Argon2i fail-closed at `p = 1`, `p = 2`, secret `K`,
-  associated data `X`, and a 96-byte tag. Argon2d and Argon2id are a known-leak (`--known-argon2-fill`, CI 1300 errors /
-  56 contexts, including `p = 2`, secret `K`, and `X`): RFC 9106 data-dependent `fill_memory`
-  indexing (Argon2id after the first two slices of pass 0) is an accepted cache-timing
-  channel. The cap admits fill-index lines (`a2_index_alpha`, the `rb` load, `mem[ref]`, `ref_off`)
-  and not `requires` on secret `ref_off`. Any leak in H₀, H′, BLAKE2b,
-  `a2_mod_u64`, `requires`, or `argon2_g_into` is a bug to fix. OpenSSL `kdf` `ARGON2I`/`ARGON2D`/`ARGON2ID` uses `memcost`/`iter`
+  associated data `X`, and a 96-byte tag. Argon2d and Argon2id are a known-leak (`--known-argon2-fill`,
+  including `p = 2`, secret `K`, and `X`): RFC 9106 data-dependent `fill_memory` indexing (Argon2id
+  after the first two slices of pass 0) is an accepted cache-timing channel. The check admits only
+  the ten lines marked `ctgrind:allow(argon2_*)`: branches on index overflow and bounds checks, and
+  the four reference-block loads. Any other leak in the row or column pass, H₀, H′, BLAKE2b, or
+  `a2_mod_u64` is a bug to fix. OpenSSL `kdf` `ARGON2I`/`ARGON2D`/`ARGON2ID` uses `memcost`/`iter`
   at `p = 1` (omit `threads`/`lanes`; `threads > 1` needs a thread pool; CI OpenSSL 3.4.1) plus `hexsecret`/`hexad`. RFC 9106 unit tests
   remain the arbiter. Full `argon2_into` is not a BINSEC target.
 - **Erasing secrets** has limits. Runtime traps skip `defer`, so a wipe in a `defer` does not run

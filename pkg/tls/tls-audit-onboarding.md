@@ -600,10 +600,9 @@ cat "$tmp/out/summary.md"
 ### 4.4 Valgrind `ctgrind` (`tools/ctgrind`, Linux x86-64)
 
 Matches `.github/workflows/crypto-ctgrind.yml` and `tools/ctgrind/README.md`. Requires `valgrind`
-(with `/usr/include/valgrind/memcheck.h`), `clang`, `ld.lld`, and `objdump`. PR/push CI runs
-`x86-64-v3` with `lto=off` (`generic`, `thin`, and `full` are manual `workflow_dispatch` options
-only); `.github/workflows/compiler-release.yml` runs the 2×3 matrix `cpu: [x86-64-v3, generic]` ×
-`lto: [off, thin, full]`.
+(with `/usr/include/valgrind/memcheck.h`), `clang`, `ld.lld`, and `objdump`. PR/push CI and
+`.github/workflows/compiler-release.yml` both run the 2×3 matrix `cpu: [x86-64-v3, generic]` ×
+`lto: [off, thin, full]`; `workflow_dispatch` runs one selected pair.
 
 The driver runs 35 fail-closed suites (in which `aes_gcm_open`, `chacha20_poly1305_open`, and
 `HalfConn.open` run with unpoisoned keys for functional checks only, while key setup and `*_seal`

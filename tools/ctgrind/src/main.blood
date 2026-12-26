@@ -642,6 +642,17 @@ priv fn run_valgrind_check(
     CheckResult { name: name.clone(), ok: true, detail: "exit $want_code", log_path: vg_log.clone() }
 }
 
+/// Reads a staged source file as UTF-8, or returns why it is unavailable.
+priv fn read_staged_src(path: str) -> Result<str, str> needs { std.sys.Fs } {
+    match (try std.sys.Fs.read(path)) {
+        .Ok(bytes) => match (try std.text.from_utf8(bytes)) {
+            .Ok(text) => .Ok(text),
+            .Err(_) => .Err("staged $path is not valid UTF-8"),
+        },
+        .Err(_) => .Err("failed to read staged $path"),
+    }
+}
+
 priv fn run_known_leak(
     spec: KnownLeakSpec,
     harness: str,
@@ -1258,7 +1269,24 @@ priv fn run(cfg: Config) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process,
                 empty_record_open_anchors()
             }
         }
-        let anchors = KnownAnchors { rsa: rsa_anchors, rec_open: rec_anchors }
+        let kdf_anchors = empty_kdf_anchors()
+        let argon2_anchor_err = ""
+        match read_staged_src("$ws/std/crypto/argon2.blood") {
+            .Ok(src) => match load_argon2_anchors(src) {
+                .Ok(lines) => { kdf_anchors.argon2 = lines }
+                .Err(msg) => { argon2_anchor_err = msg.clone() }
+            },
+            .Err(msg) => { argon2_anchor_err = msg.clone() }
+        }
+        let scrypt_anchor_err = ""
+        match read_staged_src("$ws/std/crypto/scrypt.blood") {
+            .Ok(src) => match load_scrypt_anchors(src) {
+                .Ok(lines) => { kdf_anchors.scrypt = lines }
+                .Err(msg) => { scrypt_anchor_err = msg.clone() }
+            },
+            .Err(msg) => { scrypt_anchor_err = msg.clone() }
+        }
+        let anchors = KnownAnchors { rsa: rsa_anchors, rec_open: rec_anchors, kdf: kdf_anchors }
         for i in 0u64..KNOWN_LEAKS.len() {
             let spec = KNOWN_LEAKS[i]
             let kr = if spec.id == .TlsRsaPss && anchor_err.len() > 0 {
@@ -1267,6 +1295,14 @@ priv fn run(cfg: Config) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process,
                 make_known_result(spec, .Failed, "", detail, "")
             } else if spec.id == .TlsRecordOpen && rec_anchor_err.len() > 0 {
                 let detail = "record-open anchors unavailable: $rec_anchor_err"
+                println("ctgrind: FAIL known-${spec.name} — $detail")
+                make_known_result(spec, .Failed, "", detail, "")
+            } else if spec.id == .Argon2Fill && argon2_anchor_err.len() > 0 {
+                let detail = "argon2 anchors unavailable: $argon2_anchor_err"
+                println("ctgrind: FAIL known-${spec.name} — $detail")
+                make_known_result(spec, .Failed, "", detail, "")
+            } else if spec.id == .ScryptRomix && scrypt_anchor_err.len() > 0 {
+                let detail = "scrypt anchors unavailable: $scrypt_anchor_err"
                 println("ctgrind: FAIL known-${spec.name} — $detail")
                 make_known_result(spec, .Failed, "", detail, "")
             } else {

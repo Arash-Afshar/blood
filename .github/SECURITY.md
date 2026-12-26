@@ -43,6 +43,6 @@ CI runs constant-time checks and known test vectors. That is not an audit, and t
 
 - `arm64` has no dynamic constant-time test, and hardware-accelerated code may not get one either.
 - `--dev` builds have no constant-time tests. Never use real secrets in one.
-- Argon2 is outside these checks.
+- Argon2d, Argon2id after its first two slices, and scrypt read memory at addresses derived from the password. That is part of their design, so the checks allow it at listed lines. A co-located attacker may learn something from cache timing. Argon2i does not do this.
 
 See the full list of [checks and gaps](../pkg/tls/README.md#ci-verification-coverage), the [`std.crypto` limits](../std/crypto/README.md) and the [guide for auditors](../pkg/tls/tls-audit-onboarding.md).

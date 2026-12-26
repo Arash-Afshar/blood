@@ -128,15 +128,14 @@ not `pkg/tls`-only):
   `tls-record-open` suite below), 2 negative
   controls (branch and address taint), and a fail-closed zero-`div`/`idiv` `objdump` gate on Linux
   `x86-64` (plus `udiv`/`sdiv` on `aarch64-unknown-linux-gnu` via `--arm64-div`, and
-  `// ctgrind:allow(...)` anchor resolution for `rsa_sign.blood`). Push and PR runs execute
-  `x86-64-v3` with `BLOOD_LTO=off` (`generic` and `thin`/`full` LTO are manual `workflow_dispatch`
-  only); automated `generic` coverage and `BLOOD_LTO=thin`/`full` run in the release workflow's
-  `x86-64-v3`/`generic` × `off`/`thin`/`full` matrix. `tools/ctgrind` does not latch `__blood_cpuid_*`,
+  `// ctgrind:allow(...)` anchor resolution for `rsa_sign.blood`, `argon2.blood`, and
+  `scrypt.blood`). Push, PR, and release runs all execute the `x86-64-v3`/`generic` ×
+  `off`/`thin`/`full` LTO matrix. `tools/ctgrind` does not latch `__blood_cpuid_*`,
   so it executes whichever AES-NI, PCLMULQDQ, or SHA-NI path Valgrind and the runner CPU expose
   (`x86-64-v3` itself does not statically enable those instructions). It is dynamic taint analysis
   over executed inputs for secret-dependent branches and memory addresses, not an exhaustive proof.
-  Both workflows also pass `--include-known-leaks` to run 4 tracked `pkg/tls` known-leak audit
-  suites (`tls-ec-mul`, `tls-ecdsa-sign`, `tls-rsa-pss` — which exercises `rsa_pss_sign` /
+  Both workflows also pass `--include-known-leaks` to run 2 tracked `std.crypto` suites
+  (`scrypt-romix`, `argon2-fill`) and 4 tracked `pkg/tls` known-leak audit suites (`tls-ec-mul`, `tls-ecdsa-sign`, `tls-rsa-pss` — which exercises `rsa_pss_sign` /
   `rsa_pss_sign_message` and therefore `rsa_crt_sign` — and `tls-record-open`; see `tools/ctgrind/`
   for per-suite caps and baseline sites). Findings within their documented sites and error/context
   caps emit warnings and do not block; exceeding a cap, introducing an unexpected error, missing
@@ -152,8 +151,8 @@ not `pkg/tls`-only):
   non-goal cases). The 22 `xfail.tsv` entries are 21 `false_accept` cases, where `pkg/tls`
   accepts a chain the suite rejects, and 1 `false_reject`. The file gives the reason for each.
 - **Not in CI:** the BoringSSL BoGo shim in `tools/tls-bogo` (200 `DisabledTests`, 20 `XFailTests`)
-  and 5 libFuzzer + ASan harnesses that aren't in the public repository yet. Argon2 is in none of
-  the suites above.
+  and 5 libFuzzer + ASan harnesses that aren't in the public repository yet. Argon2 is in neither
+  Wycheproof nor x509-limbo; `tools/openssl-diff` compares it with OpenSSL.
 - **Outside automated CI constant-time coverage:** hardware-accelerated `x86-64` paths are latched
   off in `tools/binsec` (and not guaranteed to execute in `tools/ctgrind`), dynamic `arm64`
   execution (including ARMv8 AES/PMULL) is not exercised by either constant-time gate (only the
