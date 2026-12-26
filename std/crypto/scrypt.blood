@@ -398,6 +398,22 @@ priv fn scrypt_romix(
     }
 }
 
+/// RFC 7914 §4 `scryptBlockMix` at `r = 2` (256-byte input, 256-byte output).
+///
+/// The even/odd split is on the public block index. Used as a BINSEC/Rel kernel
+/// (`tools/binsec`); ROMix's secret `V` indexing is not part of this function.
+pub fn scrypt_blockmix_r2_into(src: [u8], mut dst: [u8]) requires src.len == 256u64 && dst.len == 256u64 {
+    let xy: [u32; 128] = [0u32; 128]
+    for k in 0u64..64u64 {
+        xy[k] = std.bytes.load_u32_le(src, k * 4u64)
+    }
+    let x_blk: [u32; 16] = [0u32; 16]
+    scrypt_blockmix(mut xy, 0u64, 64u64, 2u64, mut x_blk)
+    for k in 0u64..64u64 {
+        std.bytes.store_u32_le_slice(mut dst, k * 4u64, xy[64u64 + k])
+    }
+}
+
 /// Shared validated RFC 7914 scrypt core: allocates `B`, `V`, and `XY` once, runs `ROMix` across
 /// all `p` lanes reusing `V` and `XY`, writes `DK` into `out`, and wipes all working buffers via
 /// `defer`.

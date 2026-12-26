@@ -33,3 +33,33 @@ pub fn ct_argon2_h_prime(block: [u8], mut out: [u8]) -> u64 {
     std.crypto.argon2_h_prime_into(block, mut out)
     1u64
 }
+
+/// RFC 9106 §3.3 `H'(C)` long path: 1024-byte secret block, public 96-byte tag.
+@export("ct_argon2_h_prime_96")
+pub fn ct_argon2_h_prime_96(block: [u8], mut out: [u8]) -> u64 {
+    assert block.len == 1024u64 && out.len == 96u64
+    std.crypto.argon2_h_prime_into(block, mut out)
+    1u64
+}
+
+/// RFC 9106 §3.3 `H'(C)` long path: 1024-byte secret block, public 128-byte tag.
+@export("ct_argon2_h_prime_128")
+pub fn ct_argon2_h_prime_128(block: [u8], mut out: [u8]) -> u64 {
+    assert block.len == 1024u64 && out.len == 128u64
+    std.crypto.argon2_h_prime_into(block, mut out)
+    1u64
+}
+
+/// RFC 9106 §3.2 `H_0` with packed secret `K`: 16-byte secret (`password || K`), 8-byte public salt.
+@export("ct_argon2_h0_k")
+pub fn ct_argon2_h0_k(packed: [u8], salt: [u8], mut out: [u8]) -> u64 {
+    assert packed.len == 16u64 && salt.len == 8u64 && out.len == 64u64
+    let params: std.crypto.Argon2Params = std.crypto.Argon2Params {
+        mem_kib: 8u32,
+        iterations: 1u32,
+        parallelism: 1u32,
+        variant: std.crypto.Argon2Variant.Argon2i,
+    }
+    std.crypto.argon2_h0_into(packed[0..8], salt, packed[8..16], b"", params, 32u32, mut out)
+    1u64
+}

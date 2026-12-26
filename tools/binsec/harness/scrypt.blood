@@ -18,3 +18,11 @@ pub fn ct_scrypt_blockmix_r1(src: [u8], mut dst: [u8]) -> u64 {
     std.crypto.scrypt_blockmix_r1_into(src, mut dst)
     1u64
 }
+
+/// RFC 7914 §4 `scryptBlockMix` at `r = 2`: 256-byte secret input, 256-byte output.
+@export("ct_scrypt_blockmix_r2")
+pub fn ct_scrypt_blockmix_r2(src: [u8], mut dst: [u8]) -> u64 {
+    assert src.len == 256u64 && dst.len == 256u64
+    std.crypto.scrypt_blockmix_r2_into(src, mut dst)
+    1u64
+}
