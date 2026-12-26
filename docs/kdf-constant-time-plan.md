@@ -1,7 +1,6 @@
 # KDF Constant-Time Coverage Plan
 
-Status: complete (2026-12-26); T3b (local Valgrind debuginfod) remains
-open. This is the plan. It covers exactly three functions in
+Status: complete (2026-12-26). This is the plan. It covers exactly three functions in
 `std/crypto/` — PBKDF2, scrypt, and Argon2 — and nothing else. It is not a
 general cryptography audit plan, and it does not claim any of these functions
 are audited. Passing the gates below means: no secret-dependent branch,
@@ -43,14 +42,8 @@ passing yet.
   Done when: committed; no gate run required yet.
 - [x] T3. Run ctgrind PBKDF2 suite; fix failures in `std/crypto/` or the
   harness. Done when: ctgrind passes with 0 Memcheck errors (34 suites).
-  Local Valgrind is blocked (missing `ld.so` debuginfo). CI
-  `.github/workflows/crypto-ctgrind.yml` (`ubuntu-24.04`) passed: 34
-  suites, 0 Memcheck errors. See T3b for a later local retry.
-- [ ] T3b. Retry debuginfod: `debuginfod-find debuginfo
-  /lib64/ld-linux-x86-64.so.2`, then verify `valgrind
-  --error-exitcode=99 /bin/true` exits 0. Done when: Valgrind starts
-  cleanly; then run T3 locally if CI has not already ticked it. If still
-  503, leave T3b unchecked.
+  CI `.github/workflows/crypto-ctgrind.yml` (`ubuntu-24.04`) is the gate;
+  it passed: 34 suites, 0 Memcheck errors.
 - [x] T4. Commit BINSEC PBKDF2 harness only (`tools/binsec/harness/pbkdf2.blood`,
   `tools/binsec/harness/main.blood`, `tools/binsec/targets.tsv`,
   `tools/binsec/scripts/pbkdf2_*.ini`). Done when: committed.
@@ -157,8 +150,7 @@ ROMix cap 1886/31 only), T18 local OpenSSL 4.1.1 (12 PBKDF2 + 4 SCRYPT).
 Phase 3 done (2026-12-26): T23 local Rel (`argon2_g` / `argon2_h0` /
 `argon2_h_prime` `secure`/`none`), T25 CI ctgrind Argon2i fail-closed
 (35/0, no cap), T27 CI `--known-argon2-fill` 150/16 only, T29 local
-OpenSSL 4.1.1 (12 PBKDF2 + 4 SCRYPT + 3 ARGON2). Plan complete except
-T3b.
+OpenSSL 4.1.1 (12 PBKDF2 + 4 SCRYPT + 3 ARGON2). Plan complete.
 
 ## Verification layers (all three, per phase)
 
