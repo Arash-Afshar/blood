@@ -1200,8 +1200,9 @@ test "TlsRecordOpen accepts inlined ct_eq16 top frame under chacha20_poly1305_op
 test "scrypt-romix cap admits only scrypt_romix V-index frames" {
     let spec = KNOWN_LEAKS[4]
     let s1 = VgSummary { errors: 1, contexts: 1, supp_errors: 0, supp_contexts: 0 }
-    let s128 = VgSummary { errors: 128, contexts: 128, supp_errors: 0, supp_contexts: 0 }
-    let s129 = VgSummary { errors: 129, contexts: 129, supp_errors: 0, supp_contexts: 0 }
+    let at_cap = VgSummary { errors: 1886, contexts: 31, supp_errors: 0, supp_contexts: 0 }
+    let over_err = VgSummary { errors: 1887, contexts: 31, supp_errors: 0, supp_contexts: 0 }
+    let over_ctx = VgSummary { errors: 1886, contexts: 32, supp_errors: 0, supp_contexts: 0 }
     let romix = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:389)\n==7==    by 0x200: blood$$std.crypto.scrypt_core$$0123456789abcdef0123456789abcdef (scrypt.blood:434)\n"
     let romix_cond = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:386)\n==7==    by 0x200: blood$$std.crypto.scrypt_into$$0123456789abcdef0123456789abcdef (scrypt.blood:444)\n"
     let inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (scrypt.blood:389)\n==7==    by 0x200: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:354)\n"
@@ -1217,11 +1218,12 @@ test "scrypt-romix cap admits only scrypt_romix V-index frames" {
     assert validate_known_leak_log(spec, salsa_inlined_into, s1, TEST_ANCHORS).len() > 0
     assert validate_known_leak_log(spec, pbkdf, s1, TEST_ANCHORS).len() > 0
     let many = ""
-    for _ in 0u64..128u64 {
+    for _ in 0u64..31u64 {
         many = "$many$romix"
     }
-    assert validate_known_leak_log(spec, many, s128, TEST_ANCHORS) == ""
-    assert validate_known_leak_log(spec, "$many$romix", s129, TEST_ANCHORS).contains("exceeded baseline")
+    assert validate_known_leak_log(spec, many, at_cap, TEST_ANCHORS) == ""
+    assert validate_known_leak_log(spec, many, over_err, TEST_ANCHORS).contains("exceeded baseline")
+    assert validate_known_leak_log(spec, many, over_ctx, TEST_ANCHORS).contains("exceeded baseline")
 }
 
 test "argon2-fill cap admits only fill_memory indexing frames" {

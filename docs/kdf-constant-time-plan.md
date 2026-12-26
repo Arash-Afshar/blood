@@ -86,8 +86,10 @@ tests.
   Done when: committed. `--known-scrypt-romix` (`log_n=1,r=1,p=1`,
   `log_n=4,r=1,p=1`, `log_n=2,r=2,p=1`); cap admits only `scrypt_romix`
   frames.
-- [ ] T16. Run ctgrind scrypt suite. Done when: passes with 0 Memcheck
-  errors; only the ROMix cap is tracked.
+- [x] T16. Run ctgrind scrypt suite. Done when: passes with 0 Memcheck
+  errors; only the ROMix cap is tracked. CI `crypto-ctgrind.yml`
+  (`ubuntu-24.04`, `fe94bec10`): fail-closed 35 suites, 0 Memcheck
+  errors; `--known-scrypt-romix` 1886 errors / 31 contexts (pinned).
 - [x] T17. Add scrypt to `tools/openssl-diff` (`SCRYPT` kdfopts).
   Done when: committed. OpenSSL 4.1.1 accepts `n`/`r`/`p` (`N` is
   rejected). Four small cases; RFC vectors 2–3 stay in unit tests.

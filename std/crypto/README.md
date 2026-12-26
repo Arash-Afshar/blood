@@ -39,11 +39,11 @@ unaudited too.
   RFC 7914 unit tests remain the arbiter.
 - **scrypt** (`scrypt`, `scrypt_into`) is in BINSEC/Rel for the Salsa20/8 core and BlockMix
   (`r=1`) only (`secure`/`none`; the even/odd BlockMix split is on the public block index).
-  Full `scrypt_into` is a `ctgrind` known-leak (`--known-scrypt-romix`): RFC 7914 `ROMix`
-  indexes `V` at `j = Integerify(X) mod N`, which is a password-dependent address and an
-  accepted cache-timing channel, not a bug. Full LTO may fold `scrypt_romix` into
-  `scrypt_into`; the cap still admits only Integerify/`V[j]` frames. Any leak outside
-  that `V` load is a bug to fix. OpenSSL `kdf` SCRYPT (`n`/`r`/`p`) covers four small corpus cases;
+  Full `scrypt_into` is a `ctgrind` known-leak (`--known-scrypt-romix`, CI 1886
+  errors / 31 contexts): RFC 7914 `ROMix` indexes `V` at `j = Integerify(X) mod N`,
+  which is a password-dependent address and an accepted cache-timing channel, not a
+  bug. Full LTO may fold `scrypt_romix` into `scrypt_into`; the cap still admits only
+  Integerify/`V[j]` frames. Any leak outside that `V` load is a bug to fix. OpenSSL `kdf` SCRYPT (`n`/`r`/`p`) covers four small corpus cases;
   RFC 7914 unit tests remain the arbiter. Full `scrypt_into` is not a BINSEC target.
 - **Argon2** (`argon2`, `argon2_into`, `argon2id`, `argon2id_into`) is in BINSEC/Rel for
   compression `G`, seed `H_0`, and `H'` (`secure`/`none`). `ctgrind` runs Argon2i fail-closed
