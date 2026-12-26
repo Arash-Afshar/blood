@@ -1208,6 +1208,8 @@ test "scrypt-romix cap admits only scrypt_romix V-index frames" {
     let inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (scrypt.blood:389)\n==7==    by 0x200: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:354)\n"
     let inlined_into = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (scrypt.blood:387)\n==7==    by 0x200: UnknownInlinedFun (scrypt.blood:434)\n==7==    by 0x300: blood$$std.crypto.scrypt_into$$0123456789abcdef0123456789abcdef (scrypt.blood:451)\n"
     let salsa = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.scrypt_salsa20_8$$0123456789abcdef0123456789abcdef (scrypt.blood:211)\n==7==    by 0x200: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:375)\n"
+    let named_blockmix = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:375)\n==7==    by 0x200: blood$$std.crypto.scrypt_core$$0123456789abcdef0123456789abcdef (scrypt.blood:434)\n"
+    let named_salsa_line = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.scrypt_romix$$0123456789abcdef0123456789abcdef (scrypt.blood:211)\n==7==    by 0x200: blood$$std.crypto.scrypt_core$$0123456789abcdef0123456789abcdef (scrypt.blood:434)\n"
     let salsa_inlined_into = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (scrypt.blood:211)\n==7==    by 0x200: blood$$std.crypto.scrypt_into$$0123456789abcdef0123456789abcdef (scrypt.blood:451)\n"
     let pbkdf = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.pbkdf2_hmac_sha256_into$$0123456789abcdef0123456789abcdef (pbkdf2.blood:10)\n==7==    by 0x200: blood$$std.crypto.scrypt_core$$0123456789abcdef0123456789abcdef (scrypt.blood:432)\n"
     assert validate_known_leak_log(spec, romix, s1, TEST_ANCHORS) == ""
@@ -1215,6 +1217,8 @@ test "scrypt-romix cap admits only scrypt_romix V-index frames" {
     assert validate_known_leak_log(spec, inlined, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, inlined_into, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, salsa, s1, TEST_ANCHORS).len() > 0
+    assert validate_known_leak_log(spec, named_blockmix, s1, TEST_ANCHORS).len() > 0
+    assert validate_known_leak_log(spec, named_salsa_line, s1, TEST_ANCHORS).len() > 0
     assert validate_known_leak_log(spec, salsa_inlined_into, s1, TEST_ANCHORS).len() > 0
     assert validate_known_leak_log(spec, pbkdf, s1, TEST_ANCHORS).len() > 0
     let many = ""
@@ -1232,17 +1236,29 @@ test "argon2-fill cap admits only fill_memory indexing frames" {
     let at_cap = VgSummary { errors: 150, contexts: 16, supp_errors: 0, supp_contexts: 0 }
     let over_err = VgSummary { errors: 151, contexts: 16, supp_errors: 0, supp_contexts: 0 }
     let over_ctx = VgSummary { errors: 150, contexts: 17, supp_errors: 0, supp_contexts: 0 }
-    let run = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:714)\n==7==    by 0x200: blood$$std.crypto.a2_core$$0123456789abcdef0123456789abcdef (argon2.blood:759)\n"
-    let idx = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.a2_index_alpha$$0123456789abcdef0123456789abcdef (argon2.blood:513)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:704)\n"
-    let inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:714)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:650)\n"
+    let run = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:754)\n==7==    by 0x200: blood$$std.crypto.a2_core$$0123456789abcdef0123456789abcdef (argon2.blood:782)\n"
+    let idx = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.a2_index_alpha$$0123456789abcdef0123456789abcdef (argon2.blood:645)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:744)\n"
+    let compress = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:539)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:756)\n"
+    let inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:754)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:649)\n"
     let inlined_into = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:749)\n==7==    by 0x200: UnknownInlinedFun (argon2.blood:794)\n==7==    by 0x300: blood$$std.crypto.argon2_into$$0123456789abcdef0123456789abcdef (argon2.blood:827)\n"
-    let g = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.argon2_g_into$$0123456789abcdef0123456789abcdef (argon2.blood:392)\n==7==    by 0x200: blood$$ctgrind_harness_ctgrind_harness.check_argon2i$$0123456789abcdef0123456789abcdef (edges.blood:300)\n"
-    let blake = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.blake2b_into$$0123456789abcdef0123456789abcdef (blake2b.blood:521)\n==7==    by 0x200: blood$$std.crypto.a2_h0_into$$0123456789abcdef0123456789abcdef (argon2.blood:230)\n"
+    let g = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.argon2_g_into$$0123456789abcdef0123456789abcdef (argon2.blood:550)\n==7==    by 0x200: blood$$ctgrind_harness_ctgrind_harness.check_argon2i$$0123456789abcdef0123456789abcdef (edges.blood:300)\n"
+    let g_inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:550)\n==7==    by 0x200: blood$$std.crypto.argon2_into$$0123456789abcdef0123456789abcdef (argon2.blood:827)\n"
+    let h0_inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:282)\n==7==    by 0x200: blood$$std.crypto.argon2_into$$0123456789abcdef0123456789abcdef (argon2.blood:827)\n"
+    let hp_inlined = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: UnknownInlinedFun (argon2.blood:337)\n==7==    by 0x200: blood$$std.crypto.argon2_into$$0123456789abcdef0123456789abcdef (argon2.blood:827)\n"
+    let modu = "==7== Conditional jump or move depends on uninitialised value(s)\n==7==    at 0x100: blood$$std.crypto.a2_mod_u64$$0123456789abcdef0123456789abcdef (argon2.blood:219)\n==7==    by 0x200: blood$$std.crypto.a2_run_with_mem$$0123456789abcdef0123456789abcdef (argon2.blood:743)\n"
+    let row = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.a2_row_pass4$$0123456789abcdef0123456789abcdef (argon2.blood:480)\n==7==    by 0x200: blood$$std.crypto.a2_compress_mem$$0123456789abcdef0123456789abcdef (argon2.blood:537)\n"
+    let blake = "==7== Use of uninitialised value of size 8\n==7==    at 0x100: blood$$std.crypto.blake2b_into$$0123456789abcdef0123456789abcdef (blake2b.blood:521)\n==7==    by 0x200: blood$$std.crypto.a2_h0_into$$0123456789abcdef0123456789abcdef (argon2.blood:289)\n"
     assert validate_known_leak_log(spec, run, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, idx, s1, TEST_ANCHORS) == ""
+    assert validate_known_leak_log(spec, compress, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, inlined, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, inlined_into, s1, TEST_ANCHORS) == ""
     assert validate_known_leak_log(spec, g, s1, TEST_ANCHORS).len() > 0
+    assert validate_known_leak_log(spec, g_inlined, s1, TEST_ANCHORS).len() > 0
+    assert validate_known_leak_log(spec, h0_inlined, s1, TEST_ANCHORS).len() > 0
+    assert validate_known_leak_log(spec, hp_inlined, s1, TEST_ANCHORS).len() > 0
+    assert validate_known_leak_log(spec, modu, s1, TEST_ANCHORS).len() > 0
+    assert validate_known_leak_log(spec, row, s1, TEST_ANCHORS).len() > 0
     assert validate_known_leak_log(spec, blake, s1, TEST_ANCHORS).len() > 0
     let many = ""
     for _ in 0u64..16u64 {

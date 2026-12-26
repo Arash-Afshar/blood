@@ -287,8 +287,9 @@ priv fn check_pbkdf2() needs { CtgrindSys, std.sys.Stdio } {
     say("ok pbkdf2\n")
 }
 
-/// RFC 9106 Argon2i at minimum params (`mem_kib = 8·p`, `t = 1`, `p = 1`). Indexing is
-/// data-independent; any secret-dependent branch or address is a bug (no cap).
+/// RFC 9106 Argon2i at minimum params (`mem_kib = 8·p`, `t = 1`) for `p = 1` and `p = 2`,
+/// plus a packed secret `K`. Indexing is data-independent; any secret-dependent branch
+/// or address is a bug (no cap).
 priv fn check_argon2i() needs { CtgrindSys, std.sys.Stdio } {
     let params: std.crypto.Argon2Params = std.crypto.Argon2Params {
         mem_kib: 8u32,
@@ -300,17 +301,51 @@ priv fn check_argon2i() needs { CtgrindSys, std.sys.Stdio } {
     let pw_sec = pw_pub
     CtgrindSys.poison(mut pw_sec)
     let salt: [u8; 8] = [0x73u8, 0x6fu8, 0x6du8, 0x65u8, 0x73u8, 0x61u8, 0x6cu8, 0x74u8]
-    let out_s: [u8; 16] = [0u8; 16]
-    let out_p: [u8; 16] = [0u8; 16]
-    if !((try std.crypto.argon2_into(pw_sec, salt, b"", b"", params, mut out_s)) is .Ok(_))
-        || !((try std.crypto.argon2_into(pw_pub, salt, b"", b"", params, mut out_p)) is .Ok(_))
+    let out_s: [u8; 32] = [0u8; 32]
+    let out_p: [u8; 32] = [0u8; 32]
+    if !((try std.crypto.argon2_into(pw_sec, salt, b"", b"", params, mut out_s[0..16])) is .Ok(_))
+        || !((try std.crypto.argon2_into(pw_pub, salt, b"", b"", params, mut out_p[0..16])) is .Ok(_))
+    {
+        assert false
+        return
+    }
+    CtgrindSys.unpoison(mut out_s[0..16])
+    assert std.bytes.eq(out_s[0..16], out_p[0..16])
+    assert std.enc.hex_str(out_s[0..16]) == "800003017d703c74609c6c8d5dc3e08b"
+
+    let p2: std.crypto.Argon2Params = std.crypto.Argon2Params {
+        mem_kib: 16u32,
+        iterations: 2u32,
+        parallelism: 2u32,
+        variant: std.crypto.Argon2Variant.Argon2i,
+    }
+    if !((try std.crypto.argon2_into(pw_sec, salt, b"", b"", p2, mut out_s)) is .Ok(_))
+        || !((try std.crypto.argon2_into(pw_pub, salt, b"", b"", p2, mut out_p)) is .Ok(_))
     {
         assert false
         return
     }
     CtgrindSys.unpoison(mut out_s)
     assert std.bytes.eq(out_s, out_p)
-    assert std.enc.hex_str(out_s) == "800003017d703c74609c6c8d5dc3e08b"
+    assert std.enc.hex_str(out_s) == "7fbb85db7e9636115f2fd0f29ea4214baaada18b39fffed7875eeb9fa9b308c5"
+
+    let k_pub: [u8; 6] = [0x70u8, 0x65u8, 0x70u8, 0x70u8, 0x65u8, 0x72u8]
+    let k_sec = k_pub
+    CtgrindSys.poison(mut k_sec)
+    let p_k: std.crypto.Argon2Params = std.crypto.Argon2Params {
+        mem_kib: 8u32,
+        iterations: 2u32,
+        parallelism: 1u32,
+        variant: std.crypto.Argon2Variant.Argon2i,
+    }
+    if !((try std.crypto.argon2_into(pw_sec, salt, k_sec, b"", p_k, mut out_s)) is .Ok(_))
+        || !((try std.crypto.argon2_into(pw_pub, salt, k_pub, b"", p_k, mut out_p)) is .Ok(_))
+    {
+        assert false
+        return
+    }
+    CtgrindSys.unpoison(mut out_s)
+    assert std.bytes.eq(out_s, out_p)
     say("ok argon2i\n")
 }
 
@@ -378,8 +413,8 @@ priv fn audit_scrypt_romix() -> u8 needs { CtgrindSys, std.sys.Stdio } {
     0
 }
 
-/// RFC 9106 Argon2d and Argon2id at minimum params. Data-dependent `fill_memory`
-/// indexing is the tracked known leak; Argon2i stays fail-closed with no cap.
+/// RFC 9106 Argon2d and Argon2id at minimum params and at `p = 2`, plus a packed secret `K`.
+/// Data-dependent `fill_memory` indexing is the tracked known leak; Argon2i stays fail-closed.
 priv fn audit_argon2_fill() -> u8 needs { CtgrindSys, std.sys.Stdio } {
     let salt: [u8; 8] = [0x73u8, 0x6fu8, 0x6du8, 0x65u8, 0x73u8, 0x61u8, 0x6cu8, 0x74u8]
     let pw: [u8; 8] = [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8]
@@ -391,13 +426,13 @@ priv fn audit_argon2_fill() -> u8 needs { CtgrindSys, std.sys.Stdio } {
         parallelism: 1u32,
         variant: std.crypto.Argon2Variant.Argon2d,
     }
-    let out_d: [u8; 16] = [0u8; 16]
-    if !((try std.crypto.argon2_into(pw_d, salt, b"", b"", p_d, mut out_d)) is .Ok(_)) {
+    let out_d: [u8; 32] = [0u8; 32]
+    if !((try std.crypto.argon2_into(pw_d, salt, b"", b"", p_d, mut out_d[0..16])) is .Ok(_)) {
         assert false
         return 1
     }
-    CtgrindSys.unpoison(mut out_d)
-    assert std.enc.hex_str(out_d) == "06ab7538fdde24e74d35bab31aef7df3"
+    CtgrindSys.unpoison(mut out_d[0..16])
+    assert std.enc.hex_str(out_d[0..16]) == "06ab7538fdde24e74d35bab31aef7df3"
 
     let pw_id = pw
     CtgrindSys.poison(mut pw_id)
@@ -407,17 +442,74 @@ priv fn audit_argon2_fill() -> u8 needs { CtgrindSys, std.sys.Stdio } {
         parallelism: 1u32,
         variant: std.crypto.Argon2Variant.Argon2id,
     }
-    let out_id: [u8; 16] = [0u8; 16]
-    let out_id_pub: [u8; 16] = [0u8; 16]
-    if !((try std.crypto.argon2_into(pw_id, salt, b"", b"", p_id, mut out_id)) is .Ok(_))
-        || !((try std.crypto.argon2_into(pw, salt, b"", b"", p_id, mut out_id_pub)) is .Ok(_))
+    let out_id: [u8; 32] = [0u8; 32]
+    let out_id_pub: [u8; 32] = [0u8; 32]
+    if !((try std.crypto.argon2_into(pw_id, salt, b"", b"", p_id, mut out_id[0..16])) is .Ok(_))
+        || !((try std.crypto.argon2_into(pw, salt, b"", b"", p_id, mut out_id_pub[0..16])) is .Ok(_))
+    {
+        assert false
+        return 1
+    }
+    CtgrindSys.unpoison(mut out_id[0..16])
+    assert std.bytes.eq(out_id[0..16], out_id_pub[0..16])
+    assert std.enc.hex_str(out_id[0..16]) == "f73a73d271859d21ef45465da12bdf86"
+
+    let pw_p2 = pw
+    CtgrindSys.poison(mut pw_p2)
+    let p2_d: std.crypto.Argon2Params = std.crypto.Argon2Params {
+        mem_kib: 16u32,
+        iterations: 2u32,
+        parallelism: 2u32,
+        variant: std.crypto.Argon2Variant.Argon2d,
+    }
+    let p2_id: std.crypto.Argon2Params = std.crypto.Argon2Params {
+        mem_kib: 16u32,
+        iterations: 2u32,
+        parallelism: 2u32,
+        variant: std.crypto.Argon2Variant.Argon2id,
+    }
+    if !((try std.crypto.argon2_into(pw_p2, salt, b"", b"", p2_d, mut out_d)) is .Ok(_))
+        || !((try std.crypto.argon2_into(pw, salt, b"", b"", p2_d, mut out_id_pub)) is .Ok(_))
+    {
+        assert false
+        return 1
+    }
+    CtgrindSys.unpoison(mut out_d)
+    assert std.bytes.eq(out_d, out_id_pub)
+    assert std.enc.hex_str(out_d) == "59f20a66a4c31bf0438a2f494867c32120409a91380f0687aefee984ba86bda8"
+
+    let pw_p2id = pw
+    CtgrindSys.poison(mut pw_p2id)
+    if !((try std.crypto.argon2_into(pw_p2id, salt, b"", b"", p2_id, mut out_id)) is .Ok(_))
+        || !((try std.crypto.argon2_into(pw, salt, b"", b"", p2_id, mut out_id_pub)) is .Ok(_))
     {
         assert false
         return 1
     }
     CtgrindSys.unpoison(mut out_id)
     assert std.bytes.eq(out_id, out_id_pub)
-    assert std.enc.hex_str(out_id) == "f73a73d271859d21ef45465da12bdf86"
+    assert std.enc.hex_str(out_id) == "747d7631b182faf749d7efc31aec31df4ecfe3b57c792f53800ac2c9978b4888"
+
+    let k_pub: [u8; 6] = [0x70u8, 0x65u8, 0x70u8, 0x70u8, 0x65u8, 0x72u8]
+    let k_sec = k_pub
+    let pw_k = pw
+    CtgrindSys.poison(mut pw_k)
+    CtgrindSys.poison(mut k_sec)
+    let p_k: std.crypto.Argon2Params = std.crypto.Argon2Params {
+        mem_kib: 8u32,
+        iterations: 2u32,
+        parallelism: 1u32,
+        variant: std.crypto.Argon2Variant.Argon2id,
+    }
+    if !((try std.crypto.argon2_into(pw_k, salt, k_sec, b"", p_k, mut out_id)) is .Ok(_))
+        || !((try std.crypto.argon2_into(pw, salt, k_pub, b"", p_k, mut out_id_pub)) is .Ok(_))
+    {
+        assert false
+        return 1
+    }
+    CtgrindSys.unpoison(mut out_id)
+    assert std.bytes.eq(out_id, out_id_pub)
+    assert std.enc.hex_str(out_id) == "f79a577a371e8c4133ecabd455087a31bfa10a04e4fe4b1b5a3abd12319c3d5e"
 
     say("ctgrind: known argon2-fill done\n")
     0

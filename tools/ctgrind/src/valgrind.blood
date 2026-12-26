@@ -115,8 +115,8 @@ priv const KNOWN_LEAKS: [KnownLeakSpec; 6] = [
         marker: "ctgrind: known scrypt-romix done",
         max_errors: 1886,
         max_contexts: 31,
-        location: "std/crypto/scrypt.blood (scrypt_romix V[j] load; j = Integerify(X) mod N; LTO may fold romix into scrypt_core/scrypt_into)",
-        root_cause: "RFC 7914 scryptROMix indexes V at a password-derived j; accepted cache-timing channel. Any leak outside Integerify/V[j] (including Salsa20/8, BlockMix, or PBKDF2-HMAC-SHA256) is a bug, not a cap.",
+        location: "std/crypto/scrypt.blood (scrypt_romix Integerify/V[j] lines 384..=389 only; LTO may fold romix into scrypt_core/scrypt_into)",
+        root_cause: "RFC 7914 scryptROMix indexes V at a password-derived j; accepted cache-timing channel. Named scrypt_romix frames outside 384..=389, and any leak in Salsa20/8, BlockMix, or PBKDF2-HMAC-SHA256, is a bug, not a cap.",
     },
     KnownLeakSpec {
         id: .Argon2Fill,
@@ -125,8 +125,8 @@ priv const KNOWN_LEAKS: [KnownLeakSpec; 6] = [
         marker: "ctgrind: known argon2-fill done",
         max_errors: 150,
         max_contexts: 16,
-        location: "std/crypto/argon2.blood (a2_run_with_mem / a2_index_alpha fill_memory indexing)",
-        root_cause: "RFC 9106 Argon2d and Argon2id (after pass 0 slices 0–1) index mem[ref] from previous block data; accepted cache-timing channel. Argon2i is fail-closed with no cap. Any leak outside fill indexing is a bug, not a cap.",
+        location: "std/crypto/argon2.blood (a2_index_alpha 622..=645, a2_compress_mem 537..=544, a2_run_with_mem 741..=756 fill_memory indexing)",
+        root_cause: "RFC 9106 Argon2d and Argon2id (after pass 0 slices 0–1) index mem[ref] from previous block data; accepted cache-timing channel. Argon2i is fail-closed with no cap. Any leak in G, H0, H', BLAKE2b, a2_mod_u64, or G helpers is a bug, not a cap.",
     },
 ]
 
@@ -661,7 +661,7 @@ priv fn match_known_rule(id: KnownSuiteId, headline: str, at_frame: str, by: [st
         }
         .ScryptRomix => {
             if !is_cond && !is_use8 { return .None }
-            if frame_is_std(at_frame, "std.crypto.scrypt_romix", "scrypt.blood") {
+            if scrypt_romix_v_index_named(at_frame) {
                 .Some((0, 128))
             } else if scrypt_romix_v_index_inlined(at_frame) && scrypt_romix_in_by(by) {
                 .Some((0, 128))
@@ -671,9 +671,9 @@ priv fn match_known_rule(id: KnownSuiteId, headline: str, at_frame: str, by: [st
         }
         .Argon2Fill => {
             if !is_cond && !is_use8 { return .None }
-            if argon2_fill_at(at_frame) {
+            if argon2_fill_named(at_frame) {
                 .Some((0, 256))
-            } else if frame_is_inlined_in(at_frame, "argon2.blood") && argon2_run_in_by(by) {
+            } else if argon2_fill_inlined(at_frame) && argon2_run_in_by(by) {
                 .Some((0, 256))
             } else {
                 .None
@@ -682,14 +682,62 @@ priv fn match_known_rule(id: KnownSuiteId, headline: str, at_frame: str, by: [st
     }
 }
 
-priv fn argon2_fill_at(at_frame: str) -> bool {
-    frame_is_std(at_frame, "std.crypto.a2_run_with_mem", "argon2.blood")
-        || frame_is_std(at_frame, "std.crypto.a2_index_alpha", "argon2.blood")
-        || frame_is_std(at_frame, "std.crypto.a2_mod_u64", "argon2.blood")
-        || frame_is_std(at_frame, "std.crypto.a2_compress_mem", "argon2.blood")
-        || frame_is_std(at_frame, "std.crypto.a2_row_pass4", "argon2.blood")
-        || frame_is_std(at_frame, "std.crypto.a2_col_pass4", "argon2.blood")
-        || frame_is_std(at_frame, "std.crypto.a2_wb_2col", "argon2.blood")
+/// Inclusive `argon2.blood` lines of RFC 9106 `j1`→column mapping inside `a2_index_alpha`.
+priv const ARGON2_INDEX_ALPHA_LINE_LO: u64 = 622
+priv const ARGON2_INDEX_ALPHA_LINE_HI: u64 = 645
+/// Inclusive `argon2.blood` lines of the secret `mem[ref_off]` slice in `a2_compress_mem`.
+priv const ARGON2_COMPRESS_MEM_LINE_LO: u64 = 537
+priv const ARGON2_COMPRESS_MEM_LINE_HI: u64 = 544
+/// Inclusive `argon2.blood` lines of `j1`/`j2` through the `a2_compress_mem` call in `a2_run_with_mem`.
+priv const ARGON2_RUN_INDEX_LINE_LO: u64 = 741
+priv const ARGON2_RUN_INDEX_LINE_HI: u64 = 756
+
+priv fn std_frame_line(frame: str, sym: str, want_file: str) -> Option<u64> {
+    if !frame_is_std(frame, sym, want_file) { return .None }
+    let n = frame.len()
+    let sp = std.text.find_byte_in(frame, 0, n, ' ')
+    if sp == 0 || sp + 1 >= n { return .None }
+    frame_file_line(frame, sp, want_file)
+}
+
+priv fn std_line_in_range(frame: str, sym: str, want_file: str, lo: u64, hi: u64) -> bool {
+    let .Some(line) = std_frame_line(frame, sym, want_file) else { return false }
+    line >= lo && line <= hi
+}
+
+priv fn argon2_fill_line(line: u64) -> bool {
+    (line >= ARGON2_INDEX_ALPHA_LINE_LO && line <= ARGON2_INDEX_ALPHA_LINE_HI)
+        || (line >= ARGON2_COMPRESS_MEM_LINE_LO && line <= ARGON2_COMPRESS_MEM_LINE_HI)
+        || (line >= ARGON2_RUN_INDEX_LINE_LO && line <= ARGON2_RUN_INDEX_LINE_HI)
+}
+
+priv fn argon2_fill_named(at_frame: str) -> bool {
+    std_line_in_range(
+        at_frame,
+        "std.crypto.a2_run_with_mem",
+        "argon2.blood",
+        ARGON2_RUN_INDEX_LINE_LO,
+        ARGON2_RUN_INDEX_LINE_HI,
+    )
+        || std_line_in_range(
+            at_frame,
+            "std.crypto.a2_index_alpha",
+            "argon2.blood",
+            ARGON2_INDEX_ALPHA_LINE_LO,
+            ARGON2_INDEX_ALPHA_LINE_HI,
+        )
+        || std_line_in_range(
+            at_frame,
+            "std.crypto.a2_compress_mem",
+            "argon2.blood",
+            ARGON2_COMPRESS_MEM_LINE_LO,
+            ARGON2_COMPRESS_MEM_LINE_HI,
+        )
+}
+
+priv fn argon2_fill_inlined(at_frame: str) -> bool {
+    let .Some(line) = inlined_line_in(at_frame, "argon2.blood") else { return false }
+    argon2_fill_line(line)
 }
 
 priv fn argon2_run_in_by(by: [str]) -> bool {
@@ -711,6 +759,16 @@ priv fn inlined_line_in(frame: str, want_file: str) -> Option<u64> {
     let sp = std.text.find_byte_in(frame, 0, frame.len(), ' ')
     if sp == 0 || sp + 1 >= frame.len() { return .None }
     frame_file_line(frame, sp, want_file)
+}
+
+priv fn scrypt_romix_v_index_named(at_frame: str) -> bool {
+    std_line_in_range(
+        at_frame,
+        "std.crypto.scrypt_romix",
+        "scrypt.blood",
+        SCRYPT_ROMIX_V_LINE_LO,
+        SCRYPT_ROMIX_V_LINE_HI,
+    )
 }
 
 priv fn scrypt_romix_v_index_inlined(at_frame: str) -> bool {
