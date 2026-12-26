@@ -29,14 +29,17 @@ unaudited too.
 | BINSEC/Rel | Looks for secret-dependent branches and memory addresses in the compiled code | Linux baseline `x86-64` (SSE2), `BLOOD_LTO=off`, hardware acceleration off, fixed public lengths |
 | `ctgrind` | Runs the code under Valgrind with secrets marked | Linux `x86-64`, only the inputs it runs; `arm64` gets a static `udiv`/`sdiv` check |
 | Wycheproof | Compares results with known test vectors | Skips cases with unsupported parameters |
+| OpenSSL `kdf` | Byte-compares Blood output with `openssl kdf` over a fixed corpus (`tools/openssl-diff`) | Skips when `openssl kdf` is absent; PBKDF2 only so far |
 
 [`pkg/tls/README.md`](../../pkg/tls/README.md#ci-verification-coverage) has the exact counts and gaps.
 
+- **PBKDF2** (`pbkdf2_hmac_sha{1,256,512}`, `pbkdf2_hmac_sha{1,256,512}_into`) is in BINSEC/Rel
+  (9 password-secret targets, `secure`/`none`) and the OpenSSL `kdf` differential (12 corpus
+  cases). RFC 6070 / RFC 7914 unit tests remain the arbiter. `ctgrind` is not gated yet (host
+  Valgrind needs `ld.so` debuginfo).
+- **scrypt** (`scrypt`, `scrypt_into`) is in none of BINSEC/Rel, `ctgrind`, or Wycheproof CI
+  checks yet. It has RFC 7914 unit tests and uses password-dependent `ROMix` memory indexing.
 - **Argon2** is in none of these checks. It has unit tests, including the RFC 9106 vectors.
-- **PBKDF2 and scrypt** (`pbkdf2_hmac_sha{1,256,512}`, `pbkdf2_hmac_sha{1,256,512}_into`,
-  `scrypt`, `scrypt_into`) are in none of BINSEC/Rel, `ctgrind`, or Wycheproof CI checks yet. They
-  have unit tests with RFC/standard vectors (RFC 6070, RFC 7914), and `scrypt` uses
-  password-dependent `ROMix` memory indexing.
 - **Erasing secrets** has limits. Runtime traps skip `defer`, so a wipe in a `defer` does not run
   after a trap. Copies can also remain in registers, spill slots or a caller's stack.
 - **`--dev` builds:** never use real secrets. The direct `--dev` backends compile `black_box` to a
