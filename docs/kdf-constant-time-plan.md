@@ -131,9 +131,10 @@ tests.
   `argon2_g_into` or BLAKE2b.
 - [ ] T27. Run ctgrind Argon2d/Argon2id suites. Done when: passes;
   only the `fill_memory` cap is tracked.
-- [ ] T28. Add Argon2 to `tools/openssl-diff` using the T21 result, or
+- [x] T28. Add Argon2 to `tools/openssl-diff` using the T21 result, or
   fall back to RFC 9106 vectors only and record the gap. Done when:
-  committed.
+  committed. Three `p = 1` cases (`ARGON2ID`/`ARGON2I`/`ARGON2D`) with
+  `memcost`/`iter`; `threads`/`lanes` omitted.
 - [ ] T29. Run `openssl-diff` Argon2 cases (or RFC 9106 vectors).
   Done when: byte-identical (or clean skip).
 - [ ] T30. Update `std/crypto/README.md` CI table for Argon2. Done when:
