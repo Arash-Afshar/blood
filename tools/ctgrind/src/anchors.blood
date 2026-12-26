@@ -891,9 +891,7 @@ priv fn record_open_valid_call_slot(line_no: u64, a: RecordOpenAnchors) -> Optio
 /// anchor and `needle` must occur exactly once on its line. `cond_cap` and `use8_cap` bound the
 /// distinct Valgrind contexts of each error kind there; `0` admits none of that kind.
 ///
-/// Each cap is the number of secret-dependent instructions on that line (the larger of the
-/// `x86-64-v3` and `generic` builds at `lto=off`) times [[ARGON2_POISONED_CALLS]] or
-/// [[SCRYPT_POISONED_CALLS]].
+/// Each cap is the largest count CI measured across `x86-64-v3`/`generic` x `off`/`thin`/`full`.
 priv struct KdfSite {
     priv id: str,
     priv fn_name: str,
@@ -911,39 +909,35 @@ priv const ARGON2_POISONED_CALLS: u64 = 6
 /// [[ARGON2_POISONED_CALLS]].
 priv const SCRYPT_POISONED_CALLS: u64 = 4
 
-/// Overflow checks on index arithmetic, the bounds check on the secret slice, and the four loads
-/// from the reference block. No other line may branch on or address memory with a secret.
-priv const ARGON2_SITES: [KdfSite; 10] = [
-    KdfSite { id: "argon2_index_sq", fn_name: "a2_index_alpha", needle: "(j1 * j1)", cond_cap: 12, use8_cap: 0 },
-    KdfSite { id: "argon2_index_rel", fn_name: "a2_index_alpha", needle: "(ref_area * rel_sq)", cond_cap: 18, use8_cap: 0 },
-    KdfSite { id: "argon2_index_sum", fn_name: "a2_index_alpha", needle: "start_pos + rel_pos", cond_cap: 6, use8_cap: 0 },
-    KdfSite { id: "argon2_ref_off", fn_name: "a2_run_with_mem", needle: "(ref_lane * lane_len + ref_col)", cond_cap: 18, use8_cap: 0 },
+/// The bounds check on the secret slice, the inlined length contract, and the first load from the
+/// reference block. Memcheck reports only that load: the row's other three use the same address
+/// base, which it treats as defined after the first report. No other line may branch on or address
+/// memory with a secret.
+priv const ARGON2_SITES: [KdfSite; 3] = [
     KdfSite { id: "argon2_ref_slice", fn_name: "a2_compress_mem", needle: "mem[ref_off..ref_off + ARGON2_BLOCK_WORDS]", cond_cap: 12, use8_cap: 0 },
     KdfSite { id: "argon2_row_len", fn_name: "a2_row_pass4", needle: "rb.len == ARGON2_BLOCK_WORDS", cond_cap: 6, use8_cap: 0 },
-    KdfSite { id: "argon2_row_load0", fn_name: "a2_row_pass4", needle: "a2_u64x4_load_slice(rb, s)", cond_cap: 0, use8_cap: 12 },
-    KdfSite { id: "argon2_row_load1", fn_name: "a2_row_pass4", needle: "a2_u64x4_load_slice(rb, s + 4u64)", cond_cap: 0, use8_cap: 12 },
-    KdfSite { id: "argon2_row_load2", fn_name: "a2_row_pass4", needle: "a2_u64x4_load_slice(rb, s + 8u64)", cond_cap: 0, use8_cap: 12 },
-    KdfSite { id: "argon2_row_load3", fn_name: "a2_row_pass4", needle: "a2_u64x4_load_slice(rb, s + 12u64)", cond_cap: 0, use8_cap: 12 },
+    KdfSite { id: "argon2_row_load", fn_name: "a2_row_pass4", needle: "a2_u64x4_load_slice(rb, s)", cond_cap: 0, use8_cap: 6 },
 ]
 
 /// The `V[j]` offset, the vectorized XOR loop header (its trip count and alias checks depend on
-/// `j`), and the XOR itself (bounds checks and loads).
+/// `j`; the compiler also attributes one `V[j]` load to it), and the XOR itself (bounds checks and
+/// loads).
 priv const SCRYPT_SITES: [KdfSite; 3] = [
     KdfSite { id: "scrypt_v_off", fn_name: "scrypt_romix", needle: "j * block_words", cond_cap: 4, use8_cap: 0 },
-    KdfSite { id: "scrypt_v_loop", fn_name: "scrypt_romix", needle: "for k in 0u64..block_words", cond_cap: 36, use8_cap: 0 },
-    KdfSite { id: "scrypt_v_xor", fn_name: "scrypt_romix", needle: "v[v_off + k]", cond_cap: 8, use8_cap: 24 },
+    KdfSite { id: "scrypt_v_loop", fn_name: "scrypt_romix", needle: "for k in 0u64..block_words", cond_cap: 16, use8_cap: 4 },
+    KdfSite { id: "scrypt_v_xor", fn_name: "scrypt_romix", needle: "v[v_off + k]", cond_cap: 8, use8_cap: 12 },
 ]
 
 /// Resolved 1-based lines of [[ARGON2_SITES]] and [[SCRYPT_SITES]]. A zero line matches no frame
 /// (fail closed).
-@derive(Eq)
+@derive(Eq, Copy)
 priv struct KdfAnchors {
-    priv argon2: [u64; 10],
+    priv argon2: [u64; 3],
     priv scrypt: [u64; 3],
 }
 
 priv fn empty_kdf_anchors() -> KdfAnchors {
-    KdfAnchors { argon2: [0; 10], scrypt: [0; 3] }
+    KdfAnchors { argon2: [0; 3], scrypt: [0; 3] }
 }
 
 /// Finds the unique top-level `priv fn <fn_name>` span in `src`.
@@ -982,9 +976,9 @@ priv fn resolve_kdf_site(src: str, site: KdfSite) -> Result<u64, str> {
     .Ok(hit.line_no)
 }
 
-priv fn load_argon2_anchors(src: str) -> Result<[u64; 10], str> {
-    let lines: [u64; 10] = [0; 10]
-    for i in 0u64..10u64 { lines[i] = resolve_kdf_site(src, ARGON2_SITES[i])? }
+priv fn load_argon2_anchors(src: str) -> Result<[u64; 3], str> {
+    let lines: [u64; 3] = [0; 3]
+    for i in 0u64..3u64 { lines[i] = resolve_kdf_site(src, ARGON2_SITES[i])? }
     .Ok(lines)
 }
 

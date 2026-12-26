@@ -13,7 +13,7 @@ priv const TEST_REC_OPEN_ANCHORS: RecordOpenAnchors = RecordOpenAnchors {
 }
 
 priv const TEST_KDF_ANCHORS: KdfAnchors = KdfAnchors {
-    argon2: [655, 656, 662, 774, 548, 495, 498, 499, 500, 501],
+    argon2: [548, 495, 498],
     scrypt: [390, 391, 392],
 }
 
@@ -1256,7 +1256,7 @@ test "KDF site caps bound each error kind and sum to the suite context caps" {
     }
     assert scrypt_sum == KNOWN_LEAKS[4].max_contexts
     let argon2_sum: u64 = 0
-    for i in 0u64..10u64 {
+    for i in 0u64..3u64 {
         let site = ARGON2_SITES[i]
         check_kdf_site(KNOWN_LEAKS[5], site, "argon2.blood", TEST_KDF_ANCHORS.argon2[i], "a2_run_with_mem")
         assert site.cond_cap % ARGON2_POISONED_CALLS == 0 && site.use8_cap % ARGON2_POISONED_CALLS == 0
@@ -1284,7 +1284,7 @@ test "KDF known-leak suites reject every unanchored line" {
             if branch.len() > 0 && load.len() > 0 { scrypt_rejected += 1 }
         }
     }
-    assert argon2_rejected == 899 - 10
+    assert argon2_rejected == 899 - 3
     assert scrypt_rejected == 899 - 3
 }
 

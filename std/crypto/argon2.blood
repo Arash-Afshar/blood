@@ -495,10 +495,10 @@ priv fn a2_row_pass4(pb: [u64], rb: [u64], mut r: [u64; 128], mut z: [u64; 128],
     requires pb.len == ARGON2_BLOCK_WORDS && rb.len == ARGON2_BLOCK_WORDS { // ctgrind:allow(argon2_row_len)
     for row in 0u64..8u64 {
         let s: u64 = (row & 7u64) << 4u64
-        let r0: simd<u64, 4> = a2_u64x4_load_slice(pb, s) ^ a2_u64x4_load_slice(rb, s) // ctgrind:allow(argon2_row_load0)
-        let r1: simd<u64, 4> = a2_u64x4_load_slice(pb, s + 4u64) ^ a2_u64x4_load_slice(rb, s + 4u64) // ctgrind:allow(argon2_row_load1)
-        let r2: simd<u64, 4> = a2_u64x4_load_slice(pb, s + 8u64) ^ a2_u64x4_load_slice(rb, s + 8u64) // ctgrind:allow(argon2_row_load2)
-        let r3: simd<u64, 4> = a2_u64x4_load_slice(pb, s + 12u64) ^ a2_u64x4_load_slice(rb, s + 12u64) // ctgrind:allow(argon2_row_load3)
+        let r0: simd<u64, 4> = a2_u64x4_load_slice(pb, s) ^ a2_u64x4_load_slice(rb, s) // ctgrind:allow(argon2_row_load)
+        let r1: simd<u64, 4> = a2_u64x4_load_slice(pb, s + 4u64) ^ a2_u64x4_load_slice(rb, s + 4u64)
+        let r2: simd<u64, 4> = a2_u64x4_load_slice(pb, s + 8u64) ^ a2_u64x4_load_slice(rb, s + 8u64)
+        let r3: simd<u64, 4> = a2_u64x4_load_slice(pb, s + 12u64) ^ a2_u64x4_load_slice(rb, s + 12u64)
         s5_u64x4_store_slice(r0, mut r, s)
         s5_u64x4_store_slice(r1, mut r, s + 4u64)
         s5_u64x4_store_slice(r2, mut r, s + 8u64)
@@ -627,6 +627,10 @@ pub fn std.crypto.internal.argon2_mod_u64_into(num_le: [u8], den: u64, mut out: 
 /// `0..lane_len` for the current `(pass, slice, index, lane)` position (RFC 9106 §3.4.2).
 /// `pass`/`slice`/`index`/`segment_len`/`lane_len`/`lane` are public. `j1` and `ref_lane`
 /// may be secret; same-lane and wrap use [[ct_select_u64]] (no branch on `j1` or `ref_lane`).
+///
+/// Arithmetic on secret values uses `wrapping_*`, because a checked operation branches on its
+/// overflow flag. None of it can wrap: `j1 < 2^32` and `1 <= ref_area < lane_len < 2^32`, so both
+/// products fit in 64 bits, `rel_pos < ref_area`, and `sum < 2 * lane_len`.
 @inline
 priv fn a2_index_alpha(
     pass: u64,
@@ -652,14 +656,14 @@ priv fn a2_index_alpha(
         let other_v: u64 = if index == 0u64 { lane_len - segment_len - 1u64 } else { lane_len - segment_len }
         ct_select_u64(same_lane, same_v, other_v)
     }
-    let rel_sq: u64 = (j1 * j1) >> 32u64 // ctgrind:allow(argon2_index_sq)
-    let rel_pos: u64 = ref_area - 1u64 - ((ref_area * rel_sq) >> 32u64) // ctgrind:allow(argon2_index_rel)
+    let rel_sq: u64 = j1.wrapping_mul(j1) >> 32u64
+    let rel_pos: u64 = ref_area.wrapping_sub(1u64).wrapping_sub(ref_area.wrapping_mul(rel_sq) >> 32u64)
     let start_pos: u64 = if pass != 0u64 && slice != 3u64 {
         (slice + 1u64) * segment_len
     } else {
         0u64
     }
-    let sum: u64 = start_pos + rel_pos // ctgrind:allow(argon2_index_sum)
+    let sum: u64 = start_pos.wrapping_add(rel_pos)
     let ge: u64 = a2_ct_geq_u64(sum, lane_len)
     ct_select_u64(ge, sum.wrapping_sub(lane_len), sum)
 }
@@ -771,7 +775,9 @@ priv fn a2_run_with_mem(
                         ref_lane,
                         j1,
                     )
-                    let ref_off: u64 = (ref_lane * lane_len + ref_col) * ARGON2_BLOCK_WORDS // ctgrind:allow(argon2_ref_off)
+                    // Secret, so `wrapping_*` avoids an overflow branch. It cannot wrap: the block index
+                    // is below `m_prime < 2^32`, and `a2_compress_mem` still bounds-checks the slice.
+                    let ref_off: u64 = ref_lane.wrapping_mul(lane_len).wrapping_add(ref_col).wrapping_mul(ARGON2_BLOCK_WORDS)
                     let dst_off: u64 = (lane_base + curr_col) * ARGON2_BLOCK_WORDS
                     a2_compress_mem(mut mem, prev_off, ref_off, dst_off, mode, mut r, mut z)
                 }

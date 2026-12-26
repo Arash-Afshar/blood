@@ -113,8 +113,8 @@ priv const KNOWN_LEAKS: [KnownLeakSpec; 6] = [
         name: "scrypt-romix",
         arg: "--known-scrypt-romix",
         marker: "ctgrind: known scrypt-romix done",
-        max_errors: 5680,
-        max_contexts: 72,
+        max_errors: 2566,
+        max_contexts: 44,
         location: "std/crypto/scrypt.blood (scrypt_romix lines marked ctgrind:allow(scrypt_v_*); LTO may fold romix into scrypt_core/scrypt_into)",
         root_cause: "RFC 7914 scryptROMix indexes V at a password-derived j; accepted cache-timing channel. Any leak on another scrypt_romix line, in Salsa20/8, BlockMix, or PBKDF2-HMAC-SHA256, is a bug, not a cap.",
     },
@@ -123,10 +123,10 @@ priv const KNOWN_LEAKS: [KnownLeakSpec; 6] = [
         name: "argon2-fill",
         arg: "--known-argon2-fill",
         marker: "ctgrind: known argon2-fill done",
-        max_errors: 5928,
-        max_contexts: 120,
-        location: "std/crypto/argon2.blood (lines marked ctgrind:allow(argon2_*) in a2_index_alpha, a2_run_with_mem, a2_compress_mem, a2_row_pass4)",
-        root_cause: "RFC 9106 Argon2d and Argon2id (after pass 0 slices 0–1) index mem[ref] from previous block data; accepted cache-timing channel. Branches are admitted only on index overflow and bounds checks, addresses only on the four reference-block loads. Argon2i is fail-closed with no cap. Any other leak in the row or column pass, H0, H', BLAKE2b, or a2_mod_u64 is a bug, not a cap.",
+        max_errors: 858,
+        max_contexts: 24,
+        location: "std/crypto/argon2.blood (lines marked ctgrind:allow(argon2_*) in a2_compress_mem and a2_row_pass4)",
+        root_cause: "RFC 9106 Argon2d and Argon2id (after pass 0 slices 0–1) index mem[ref] from previous block data; accepted cache-timing channel. Branches are admitted only on the reference-block bounds checks, addresses only on its loads. Argon2i is fail-closed with no cap. Any other leak in the index arithmetic, row or column pass, H0, H', BLAKE2b, or a2_mod_u64 is a bug, not a cap.",
     },
 ]
 
@@ -669,7 +669,7 @@ priv fn match_known_rule(id: KnownSuiteId, headline: str, at_frame: str, by: [st
             .None
         }
         .Argon2Fill => {
-            for i in 0u64..10u64 {
+            for i in 0u64..3u64 {
                 let site = ARGON2_SITES[i]
                 if kdf_frame_at(at_frame, site.fn_name, "argon2.blood", anchors.kdf.argon2[i], argon2_run_in_by(by)) {
                     return kdf_site_rule(site, i, is_cond, is_use8)
