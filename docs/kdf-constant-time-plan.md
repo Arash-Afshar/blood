@@ -128,8 +128,9 @@ ROMix cap 1886/31 only), T18 local OpenSSL 4.1.1 (12 PBKDF2 + 4 SCRYPT).
 - [x] T24. Add ctgrind Argon2i suite, fully fail-closed at minimum params
   (`mem_kib=8·p`, `t=1`, `p=1`). Done when: committed. Fail-closed banner
   is 35 suites. Argon2 floor-div/`mod` uses a restoring loop (no `div`/`idiv`).
-- [ ] T25. Run ctgrind Argon2i suite. Done when: passes, 0 Memcheck
-  errors, no cap.
+- [x] T25. Run ctgrind Argon2i suite. Done when: passes, 0 Memcheck
+  errors, no cap. CI `crypto-ctgrind.yml` (`ubuntu-24.04`, `fe94bec10`):
+  fail-closed 35 suites, 0 Memcheck errors; Argon2i has no known-leak cap.
 - [x] T26. Add ctgrind Argon2d/Argon2id suites with the `fill_memory`
   indexing cap scoped to that context only. Done when: committed.
   `--known-argon2-fill` (`mem_kib=8`, `t=1`, `p=1` Argon2d and Argon2id);
