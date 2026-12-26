@@ -115,8 +115,8 @@ priv const KNOWN_LEAKS: [KnownLeakSpec; 6] = [
         marker: "ctgrind: known scrypt-romix done",
         max_errors: 65536,
         max_contexts: 128,
-        location: "std/crypto/scrypt.blood (scrypt_romix V[j] load; j = Integerify(X) mod N)",
-        root_cause: "RFC 7914 scryptROMix indexes V at a password-derived j; accepted cache-timing channel. Any leak outside scrypt_romix is a bug, not a cap.",
+        location: "std/crypto/scrypt.blood (scrypt_romix V[j] load; j = Integerify(X) mod N; LTO may fold romix into scrypt_core/scrypt_into)",
+        root_cause: "RFC 7914 scryptROMix indexes V at a password-derived j; accepted cache-timing channel. Any leak outside Integerify/V[j] (including Salsa20/8, BlockMix, or PBKDF2-HMAC-SHA256) is a bug, not a cap.",
     },
     KnownLeakSpec {
         id: .Argon2Fill,
@@ -663,7 +663,7 @@ priv fn match_known_rule(id: KnownSuiteId, headline: str, at_frame: str, by: [st
             if !is_cond && !is_use8 { return .None }
             if frame_is_std(at_frame, "std.crypto.scrypt_romix", "scrypt.blood") {
                 .Some((0, 128))
-            } else if frame_is_inlined_in(at_frame, "scrypt.blood") && scrypt_romix_in_by(by) {
+            } else if scrypt_romix_v_index_inlined(at_frame) && scrypt_romix_in_by(by) {
                 .Some((0, 128))
             } else {
                 .None
@@ -695,13 +695,34 @@ priv fn argon2_fill_at(at_frame: str) -> bool {
 priv fn argon2_run_in_by(by: [str]) -> bool {
     for f in by {
         if frame_is_std(f, "std.crypto.a2_run_with_mem", "argon2.blood") { return true }
+        if frame_is_std(f, "std.crypto.a2_core", "argon2.blood") { return true }
+        if frame_is_std(f, "std.crypto.argon2_into", "argon2.blood") { return true }
     }
     false
+}
+
+/// Inclusive `scrypt.blood` lines of RFC 7914 Integerify + `V[j]` XOR inside `scrypt_romix`
+/// (`int_off` through `v[v_off + k]`). Salsa20/8 and BlockMix must stay outside this span.
+priv const SCRYPT_ROMIX_V_LINE_LO: u64 = 384
+priv const SCRYPT_ROMIX_V_LINE_HI: u64 = 389
+
+priv fn inlined_line_in(frame: str, want_file: str) -> Option<u64> {
+    if !frame_is_inlined_in(frame, want_file) { return .None }
+    let sp = std.text.find_byte_in(frame, 0, frame.len(), ' ')
+    if sp == 0 || sp + 1 >= frame.len() { return .None }
+    frame_file_line(frame, sp, want_file)
+}
+
+priv fn scrypt_romix_v_index_inlined(at_frame: str) -> bool {
+    let .Some(line) = inlined_line_in(at_frame, "scrypt.blood") else { return false }
+    line >= SCRYPT_ROMIX_V_LINE_LO && line <= SCRYPT_ROMIX_V_LINE_HI
 }
 
 priv fn scrypt_romix_in_by(by: [str]) -> bool {
     for f in by {
         if frame_is_std(f, "std.crypto.scrypt_romix", "scrypt.blood") { return true }
+        if frame_is_std(f, "std.crypto.scrypt_core", "scrypt.blood") { return true }
+        if frame_is_std(f, "std.crypto.scrypt_into", "scrypt.blood") { return true }
     }
     false
 }
