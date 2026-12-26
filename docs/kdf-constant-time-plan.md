@@ -115,7 +115,10 @@ tests.
   Done when: committed; targets validate. `argon2_g`, `argon2_h0`,
   `argon2_h_prime`; pub kernels `argon2_g_into`, `argon2_h0_into`,
   `argon2_h_prime_into`.
-- [ ] T23. Run BINSEC on the Argon2 targets. Done when: all `secure`/`none`.
+- [x] T23. Run BINSEC on the Argon2 targets. Done when: all `secure`/`none`.
+  Local Rel: `argon2_g`, `argon2_h0`, `argon2_h_prime` all `secure`/`none`
+  (3364, 2879, 14319 insns); negative-control selftests still caught
+  (`summary: pass`, 32/0).
 - [ ] T24. Add ctgrind Argon2i suite, fully fail-closed at minimum params
   (`mem_kib=8·p`, `t=1`, `p=1`). Done when: committed.
 - [ ] T25. Run ctgrind Argon2i suite. Done when: passes, 0 Memcheck
