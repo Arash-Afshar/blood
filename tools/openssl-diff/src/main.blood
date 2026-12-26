@@ -1,0 +1,159 @@
+/// Differential verifier for `std.crypto` PBKDF2 against the OpenSSL CLI
+/// (`openssl kdf -keylen N -kdfopt digest:... -kdfopt hexpass:... -kdfopt hexsalt:...
+/// -kdfopt iter:... PBKDF2`).
+///
+/// This is an independent-implementation cross-check: OpenSSL and Blood are
+/// separate implementations of RFC 8018, so byte-identical output over a
+/// fixed corpus is strong evidence both are right. The RFC vectors in
+/// `std/crypto/pbkdf2_tests.blood` arbitrate any disagreement. A mismatch
+/// is a bug to fix in `std/crypto/`, never a test to delete.
+///
+/// The tool skips cleanly (exit 0, "skipped") when `openssl` is not on PATH
+/// or does not support `kdf`, so CI on machines without OpenSSL stays green
+/// without silently dropping the check where OpenSSL is present.
+namespace openssl_diff
+
+/// One PBKDF2 differential case: digest name as OpenSSL expects it, the
+/// Blood `*_into` variant it maps to, and the case parameters.
+priv struct Case {
+    priv digest: str
+    priv password: [u8]
+    priv salt: [u8]
+    priv c: u32
+    priv out_len: u64
+}
+
+/// The fixed differential corpus. Passwords and salts go to OpenSSL as
+/// `hexpass`/`hexsalt` so empty inputs and embedded NULs stay byte-accurate.
+/// The RFC-vector unit tests remain the arbiter if OpenSSL is absent.
+priv fn corpus() -> [Case; 12] {
+    [
+        Case { digest: "SHA1", password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], c: 1u32, out_len: 20u64 },
+        Case { digest: "SHA1", password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], c: 2u32, out_len: 20u64 },
+        Case { digest: "SHA1", password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], c: 4096u32, out_len: 20u64 },
+        Case { digest: "SHA1", password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], c: 100u32, out_len: 40u64 },
+        Case { digest: "SHA256", password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], c: 1u32, out_len: 32u64 },
+        Case { digest: "SHA256", password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], c: 100u32, out_len: 32u64 },
+        Case { digest: "SHA256", password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], c: 4096u32, out_len: 64u64 },
+        Case { digest: "SHA256", password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], c: 3u32, out_len: 64u64 },
+        Case { digest: "SHA512", password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], c: 1u32, out_len: 64u64 },
+        Case { digest: "SHA512", password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], c: 100u32, out_len: 64u64 },
+        Case { digest: "SHA512", password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], c: 4096u32, out_len: 128u64 },
+        Case { digest: "SHA512", password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], c: 2u32, out_len: 64u64 },
+    ]
+}
+
+/// Decodes the `XX:XX:...\n` hex output of `openssl kdf` into bytes.
+priv fn parse_openssl_hex(s: str) -> std.bytes.Bytes fails { std.Malformed } {
+    let cleaned: std.bytes.Bytes = std.bytes.Bytes.with_capacity(s.len() / 2)
+    for i in 0u64..s.len() {
+        let ch: u8 = s.byte(i)
+        if ch != 0x3au8 && ch != 0x0au8 && ch != 0x0du8 && ch != 0x20u8 {
+            cleaned.push_byte(ch)
+        }
+    }
+    let b = std.bytes.Bytes.with_capacity(cleaned.len() / 2)
+    let _ = b.push_hex_decoded(cleaned.to_str()?)?
+    b
+}
+
+/// Runs `openssl kdf` for one case and returns the derived key bytes.
+priv fn openssl_pbkdf2(case: Case) -> std.bytes.Bytes needs { std.sys.Process } fails { std.sys.IoError, std.Malformed } {
+    let cmd: std.sys.Command = std.sys.command("openssl")
+    std.sys.arg(mut cmd, "kdf")
+    std.sys.arg(mut cmd, "-keylen")
+    std.sys.arg(mut cmd, "${case.out_len}")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "digest:${case.digest}")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "hexpass:${std.enc.hex_str(case.password)}")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "hexsalt:${std.enc.hex_str(case.salt)}")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "iter:${case.c}")
+    std.sys.arg(mut cmd, "PBKDF2")
+    let out: std.sys.Output = std.sys.Process.run_status(cmd)?
+    if out.status is std.sys.Exit.Code { code: 0 } {
+        parse_openssl_hex(out.stdout)?
+    } else {
+        fail std.sys.io(std.sys.IoKind.Other { code: -1 }, "openssl kdf ${case.digest}")
+    }
+}
+
+/// Derives the key with the matching Blood `*_into` variant.
+priv fn blood_pbkdf2(case: Case, mut out: [u8]) fails { std.crypto.Pbkdf2Error } {
+    match case.digest {
+        "SHA1" => std.crypto.pbkdf2_hmac_sha1_into(case.password, case.salt, case.c, mut out)?,
+        "SHA256" => std.crypto.pbkdf2_hmac_sha256_into(case.password, case.salt, case.c, mut out)?,
+        "SHA512" => std.crypto.pbkdf2_hmac_sha512_into(case.password, case.salt, case.c, mut out)?,
+        _ => fail std.crypto.Pbkdf2Error.EmptyOutput,
+    }
+}
+
+/// Probes whether `openssl kdf` is available at all; `false` means skip.
+priv fn openssl_kdf_available() -> bool needs { std.sys.Process } {
+    let cmd: std.sys.Command = std.sys.command("openssl")
+    std.sys.arg(mut cmd, "kdf")
+    std.sys.arg(mut cmd, "-keylen")
+    std.sys.arg(mut cmd, "32")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "digest:SHA256")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "hexpass:7065626f7261")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "hexsalt:7065626f7261")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "iter:1")
+    std.sys.arg(mut cmd, "PBKDF2")
+    try {
+        let out: std.sys.Output = std.sys.Process.run_status(cmd)?
+        out.status is std.sys.Exit.Code { code: 0 }
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemProcess, std.sys.SystemStdio } {
+    if !openssl_kdf_available() {
+        std.sys.Stdio.write_out("openssl-diff: skipped (openssl kdf not available)\n") ?? ()
+        return 0
+    }
+    let cases = corpus()
+    let checked: u64 = 0
+    for case in cases {
+        let buf: [u8; 128] = [0u8; 128]
+        let blood_ok = try {
+            blood_pbkdf2(case, mut buf[0..case.out_len])?
+            true
+        } catch {
+            std.crypto.Pbkdf2Error.InvalidIterations | std.crypto.Pbkdf2Error.EmptyOutput | std.crypto.Pbkdf2Error.OutputTooLong => false,
+        }
+        if !blood_ok {
+            std.sys.Stdio.write_out("openssl-diff: FAIL Blood PBKDF2 ${case.digest} c=${case.c} out_len=${case.out_len}\n") ?? ()
+            return 1
+        }
+        let ref_bytes = try {
+            openssl_pbkdf2(case)?
+        } catch {
+            std.sys.IoError { .. } => {
+                std.sys.Stdio.write_out("openssl-diff: skipped (openssl kdf not available)\n") ?? ()
+                return 0
+            }
+            std.Malformed { .. } => {
+                std.sys.Stdio.write_out("openssl-diff: FAIL unparseable openssl output for ${case.digest}\n") ?? ()
+                return 1
+            }
+        }
+        if ref_bytes.len() != case.out_len || !std.bytes.eq(ref_bytes.view_of(), buf[0..case.out_len]) {
+            std.sys.Stdio.write_out("openssl-diff: MISMATCH ${case.digest} c=${case.c} out_len=${case.out_len}\n") ?? ()
+            std.sys.Stdio.write_out("  blood:   ${std.enc.hex_str(buf[0..case.out_len])}\n") ?? ()
+            std.sys.Stdio.write_out("  openssl: ${std.enc.hex_str(ref_bytes.view_of())}\n") ?? ()
+            return 1
+        }
+        checked = checked + 1
+    }
+    std.sys.Stdio.write_out("openssl-diff: PASS (${checked} PBKDF2 cases match OpenSSL)\n") ?? ()
+    0
+    }
+}

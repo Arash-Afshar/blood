@@ -58,7 +58,7 @@ passing yet.
   Done when: `tools/binsec` validation passes and the harness builds.
 - [x] T6. Run BINSEC/Rel on the 9 PBKDF2 targets. Done when: all rows are
   `secure`/`none`; negative-control selftests still caught.
-- [ ] T7. Commit `tools/openssl-diff/` (tool only, no README yet).
+- [x] T7. Commit `tools/openssl-diff/` (tool only, no README yet).
   Done when: committed.
 - [ ] T8. Add `tools/openssl-diff/README.md` (build/run from a disposable
   workspace, OpenSSL skip behaviour). Done when: committed.
