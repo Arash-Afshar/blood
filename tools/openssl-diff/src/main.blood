@@ -1,6 +1,6 @@
-/// Differential verifier for `std.crypto` PBKDF2 against the OpenSSL CLI
-/// (`openssl kdf -keylen N -kdfopt digest:... -kdfopt hexpass:... -kdfopt hexsalt:...
-/// -kdfopt iter:... PBKDF2`).
+/// Differential verifier for `std.crypto` PBKDF2 and scrypt against the OpenSSL CLI
+/// (`openssl kdf ... PBKDF2` and `openssl kdf -kdfopt n:... -kdfopt r:... -kdfopt p:...
+/// SCRYPT`).
 ///
 /// This is an independent-implementation cross-check: OpenSSL and Blood are
 /// separate implementations of RFC 8018, so byte-identical output over a
@@ -91,6 +91,75 @@ priv fn blood_pbkdf2(case: Case, mut out: [u8]) fails { std.crypto.Pbkdf2Error }
 }
 
 /// Probes whether `openssl kdf` is available at all; `false` means skip.
+priv struct ScryptCase {
+    priv log_n: u8
+    priv r: u32
+    priv p: u32
+    priv password: [u8]
+    priv salt: [u8]
+    priv out_len: u64
+}
+
+/// Small SCRYPT corpus. `n` is RFC 7914 `N = 2^log_n` (OpenSSL `kdfopt n`, not `N`).
+/// Vector 2 (`N=1024, r=8, p=16`) and vector 3 (`N=16384`) stay in unit tests, not here.
+priv fn scrypt_corpus() -> [ScryptCase; 4] {
+    [
+        ScryptCase { log_n: 1u8, r: 1u32, p: 1u32, password: [0x70u8, 0x77u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], out_len: 1u64 },
+        ScryptCase { log_n: 4u8, r: 1u32, p: 1u32, password: [], salt: [], out_len: 64u64 },
+        ScryptCase { log_n: 4u8, r: 1u32, p: 1u32, password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x73u8, 0x61u8, 0x6cu8, 0x74u8], out_len: 32u64 },
+        ScryptCase { log_n: 2u8, r: 2u32, p: 1u32, password: [0x70u8, 0x61u8, 0x73u8, 0x73u8, 0x77u8, 0x6fu8, 0x72u8, 0x64u8], salt: [0x4eu8, 0x61u8, 0x43u8, 0x6cu8], out_len: 32u64 },
+    ]
+}
+
+priv fn openssl_scrypt(case: ScryptCase) -> std.bytes.Bytes needs { std.sys.Process } fails { std.sys.IoError, std.Malformed } {
+    let n: u64 = 1u64 << case.log_n.to_u64()
+    let cmd: std.sys.Command = std.sys.command("openssl")
+    std.sys.arg(mut cmd, "kdf")
+    std.sys.arg(mut cmd, "-keylen")
+    std.sys.arg(mut cmd, "${case.out_len}")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "hexpass:${std.enc.hex_str(case.password)}")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "hexsalt:${std.enc.hex_str(case.salt)}")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "n:${n}")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "r:${case.r}")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "p:${case.p}")
+    std.sys.arg(mut cmd, "SCRYPT")
+    let out: std.sys.Output = std.sys.Process.run_status(cmd)?
+    if out.status is std.sys.Exit.Code { code: 0 } {
+        parse_openssl_hex(out.stdout)?
+    } else {
+        fail std.sys.io(std.sys.IoKind.Other { code: -1 }, "openssl kdf SCRYPT")
+    }
+}
+
+priv fn openssl_scrypt_available() -> bool needs { std.sys.Process } {
+    let cmd: std.sys.Command = std.sys.command("openssl")
+    std.sys.arg(mut cmd, "kdf")
+    std.sys.arg(mut cmd, "-keylen")
+    std.sys.arg(mut cmd, "16")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "hexpass:70")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "hexsalt:73")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "n:2")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "r:1")
+    std.sys.arg(mut cmd, "-kdfopt")
+    std.sys.arg(mut cmd, "p:1")
+    std.sys.arg(mut cmd, "SCRYPT")
+    try {
+        let out: std.sys.Output = std.sys.Process.run_status(cmd)?
+        out.status is std.sys.Exit.Code { code: 0 }
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
 priv fn openssl_kdf_available() -> bool needs { std.sys.Process } {
     let cmd: std.sys.Command = std.sys.command("openssl")
     std.sys.arg(mut cmd, "kdf")
@@ -153,7 +222,46 @@ pub fn main() -> u8 {
         }
         checked = checked + 1
     }
-    std.sys.Stdio.write_out("openssl-diff: PASS (${checked} PBKDF2 cases match OpenSSL)\n") ?? ()
+    let scrypt_checked: u64 = 0
+    if openssl_scrypt_available() {
+        let scases = scrypt_corpus()
+        for scase in scases {
+            let buf: [u8; 64] = [0u8; 64]
+            let blood_ok = try {
+                let params: std.crypto.ScryptParams = std.crypto.ScryptParams.new(scase.log_n, scase.r, scase.p)?
+                std.crypto.scrypt_into(scase.password, scase.salt, params, mut buf[0..scase.out_len])?
+                true
+            } catch {
+                std.crypto.ScryptError.InvalidLogN | std.crypto.ScryptError.InvalidBlockSize | std.crypto.ScryptError.InvalidParallelism | std.crypto.ScryptError.MemoryLimitExceeded | std.crypto.ScryptError.EmptyOutput | std.crypto.ScryptError.OutputTooLong => false,
+            }
+            if !blood_ok {
+                std.sys.Stdio.write_out("openssl-diff: FAIL Blood SCRYPT log_n=${scase.log_n} r=${scase.r} p=${scase.p} out_len=${scase.out_len}\n") ?? ()
+                return 1
+            }
+            let ref_bytes = try {
+                openssl_scrypt(scase)?
+            } catch {
+                std.sys.IoError { .. } => {
+                    std.sys.Stdio.write_out("openssl-diff: skipped (openssl kdf SCRYPT not available)\n") ?? ()
+                    return 0
+                }
+                std.Malformed { .. } => {
+                    std.sys.Stdio.write_out("openssl-diff: FAIL unparseable openssl SCRYPT output\n") ?? ()
+                    return 1
+                }
+            }
+            if ref_bytes.len() != scase.out_len || !std.bytes.eq(ref_bytes.view_of(), buf[0..scase.out_len]) {
+                std.sys.Stdio.write_out("openssl-diff: MISMATCH SCRYPT log_n=${scase.log_n} r=${scase.r} p=${scase.p} out_len=${scase.out_len}\n") ?? ()
+                std.sys.Stdio.write_out("  blood:   ${std.enc.hex_str(buf[0..scase.out_len])}\n") ?? ()
+                std.sys.Stdio.write_out("  openssl: ${std.enc.hex_str(ref_bytes.view_of())}\n") ?? ()
+                return 1
+            }
+            scrypt_checked = scrypt_checked + 1
+        }
+        std.sys.Stdio.write_out("openssl-diff: PASS (${checked} PBKDF2 + ${scrypt_checked} SCRYPT cases match OpenSSL)\n") ?? ()
+    } else {
+        std.sys.Stdio.write_out("openssl-diff: PASS (${checked} PBKDF2 cases match OpenSSL; SCRYPT skipped)\n") ?? ()
+    }
     0
     }
 }

@@ -4,9 +4,11 @@
 > **This is a test harness for `std.crypto`, which is early pre-alpha and not yet independently audited. Do not use it in production.** Byte-identical output against OpenSSL is a functional cross-check, not a security audit.
 
 Standalone Blood verifier that shells out to `openssl kdf` and byte-compares the result with
-`std.crypto` PBKDF2 (`pbkdf2_hmac_sha{1,256,512}_into`) over a fixed corpus. Passwords and salts
-are passed as `hexpass`/`hexsalt` so empty inputs and embedded NULs stay byte-accurate. It sits
-outside the root bootstrap workspace (`Workspace { members: ["."] }`).
+`std.crypto` PBKDF2 (`pbkdf2_hmac_sha{1,256,512}_into`) and scrypt (`scrypt_into`) over a
+fixed corpus. Passwords and salts are passed as `hexpass`/`hexsalt` so empty inputs and
+embedded NULs stay byte-accurate. scrypt uses OpenSSL `kdfopt` names `n` (RFC 7914 `N`,
+not `log_n`), `r`, and `p`. It sits outside the root bootstrap workspace
+(`Workspace { members: ["."] }`).
 
 A mismatch is a bug to fix in `std.crypto`, never a case to delete. The RFC vectors in
 `std/crypto/pbkdf2_tests.blood` arbitrate any disagreement.
@@ -47,4 +49,5 @@ The binary exits 0 with `openssl-diff: skipped (openssl kdf not available)` when
 CI machines without OpenSSL stay green. Where OpenSSL is present and `kdf` works, a mismatch
 prints Blood vs OpenSSL hex and exits 1.
 
-Success prints `openssl-diff: PASS (N PBKDF2 cases match OpenSSL)`.
+Success prints `openssl-diff: PASS (N PBKDF2 + M SCRYPT cases match OpenSSL)` (or
+`SCRYPT skipped` when `openssl kdf ... SCRYPT` is missing).

@@ -88,8 +88,9 @@ tests.
   frames.
 - [ ] T16. Run ctgrind scrypt suite. Done when: passes with 0 Memcheck
   errors; only the ROMix cap is tracked.
-- [ ] T17. Add scrypt to `tools/openssl-diff` (`SCRYPT` kdfopts).
-  Done when: committed.
+- [x] T17. Add scrypt to `tools/openssl-diff` (`SCRYPT` kdfopts).
+  Done when: committed. OpenSSL 4.1.1 accepts `n`/`r`/`p` (`N` is
+  rejected). Four small cases; RFC vectors 2–3 stay in unit tests.
 - [ ] T18. Run `openssl-diff` scrypt cases. Done when: byte-identical
   (or clean skip).
 - [ ] T19. Update `std/crypto/README.md` CI table for scrypt and document
