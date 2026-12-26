@@ -64,7 +64,7 @@ passing yet.
   workspace, OpenSSL skip behaviour). Done when: committed.
 - [x] T9. Run `openssl-diff` against the installed OpenSSL. Done when: all
   12 corpus cases byte-identical, or clean skip if OpenSSL/`kdf` absent.
-- [ ] T10. Run existing PBKDF2 RFC-vector tests. Done when: all pass.
+- [x] T10. Run existing PBKDF2 RFC-vector tests. Done when: all pass.
 - [ ] T11. Update `std/crypto/README.md` CI table for PBKDF2 and remove
   its "in none of the gates" sentence. Done when: committed.
 - [ ] T12. Phase 1 close-out: re-run T3, T6, T9, T10 in one pass.
