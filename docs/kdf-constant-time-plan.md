@@ -1,0 +1,102 @@
+# KDF Constant-Time Coverage Plan
+
+Status: active plan. This is the plan. It covers exactly three functions in
+`std/crypto/` — PBKDF2, scrypt, and Argon2 — and nothing else. It is not a
+general cryptography audit plan, and it does not claim any of these functions
+are audited. Passing the gates below means: no secret-dependent branch,
+memory address, or division in the abstract ISA model for the inputs tested,
+plus byte-identical output against OpenSSL and the RFC vectors.
+
+## Scope
+
+| Phase | Function | Files | Secret |
+|---|---|---|---|
+| 1 | PBKDF2-HMAC-SHA1/SHA256/SHA512 | `std/crypto/pbkdf2.blood` | password |
+| 2 | scrypt | `std/crypto/scrypt.blood` | password |
+| 3 | Argon2d / Argon2i / Argon2id | `std/crypto/argon2.blood` | password |
+
+Out of scope: TLS, X.509, AEADs, curves, `pkg/*`, dudect, ARM dynamic
+coverage, and any function not listed above. `pkg/auth` (open PR #1110) is a
+consumer of these KDFs, not part of this plan.
+
+## Verification layers (all three, per phase)
+
+1. **BINSEC/Rel** (`tools/binsec/`) — symbolic proof over the compiled ELF
+   that no branch condition, load/store address, or division operand depends
+   on secret data. Fixed public sizes only; baseline `x86-64`, LTO off,
+   hardware acceleration forced off. Negative-control selftests must still
+   be caught.
+2. **ctgrind** (`tools/ctgrind/`) — Valgrind taint on real runs. Zero
+   Memcheck errors, fail-closed, no caps for fully constant-time parts.
+3. **OpenSSL differential** — a standalone tool workspace (pattern:
+   `tools/wycheproof/`) that shells out to `openssl kdf` via
+   `std.sys.Process.run_status` over a fixed corpus and byte-compares with
+   Blood. Skips cleanly when `openssl` is absent or too old. RFC vectors in
+   `*_tests.blood` arbitrate any disagreement. Wycheproof manifest entries
+   are added if the pinned C2SP vectors include the KDF suites.
+
+## Phase 1 — PBKDF2 (fully constant-time, no known leaks)
+
+PBKDF2 is a pure HMAC loop; the iteration count and output length are
+public. Any secret-dependent branch, address, or division is a bug, not an
+accepted leak.
+
+- BINSEC targets for all three digests: secret password, public salt,
+  small fixed `c` (1, 2, 3), single-block and multi-block `dklen`, plus a
+  long-password case (> block size, exercising the pre-hash path).
+- ctgrind suite covering larger `c`, salt lengths, and all three variants.
+- OpenSSL differential corpus: RFC 6070 / RFC 7914 vectors, empty
+  password/salt, embedded NULs, 64/65-byte passwords, `c ∈ {1, 2, 3, 100,
+  4096}`, multi-block `dklen`.
+- Success: new BINSEC rows `secure`/`none` pass; ctgrind suite passes with
+  0 errors; differential harness passes (or skips) on the test machine;
+  all existing RFC vector tests still pass.
+
+## Phase 2 — scrypt (split coverage)
+
+scrypt's ROMix indexes a memory table at positions derived from secret
+state. That data-dependent access is the algorithm's design, not a bug —
+it cannot be made constant-time and is accepted as a known leak, following
+the existing capped `tls-record-open` pattern.
+
+- BINSEC on the Salsa20/8 core and BlockMix: fixed rounds, fixed addresses,
+  secret input — fully provable.
+- ctgrind suite at minimum params (`log_n=1, r=1, p=1`) and a realistic
+  set; ROMix `V` indexing is a capped known-leak scoped to that one taint
+  context. Any leak outside ROMix indexing is a bug to fix, not to cap.
+- OpenSSL differential: `SCRYPT` with `n`, `r`, `p` kdfopts.
+- Success: as Phase 1, plus the ROMix cap is the only tracked leak and the
+  accepted cache-timing channel is documented in `std/crypto/README.md`.
+
+## Phase 3 — Argon2 (split coverage, variant-aware)
+
+`a2_index_alpha` computes the reference position with pure arithmetic on
+`j1` (no branch on `j1`); only the final `mem[ref_pos]` load is
+secret-indexed. Argon2i derives the index from a hash of a zero block, so
+it is data-independent and fully provable. Argon2d, and Argon2id after the
+first two slices of pass 0, index from previous block data — accepted
+known-leaks.
+
+- BINSEC on the compression function G, H₀, and H′.
+- ctgrind: Argon2i fully fail-closed at minimum params (`mem_kib=8·p`,
+  `t=1`, `p=1`); Argon2d/Argon2id as capped known-leaks scoped to
+  `fill_memory` indexing only.
+- OpenSSL differential: first determine the correct `kdfopt` names for
+  memory/threads on the installed OpenSSL build (probes against
+  `m_cost`, `mem`, `memory`, `t_cost`, `iter` were rejected or ignored).
+  If that cannot be established, fall back to RFC 9106 vectors only and
+  record the OpenSSL gap explicitly — do not guess parameter names in a
+  gating test.
+- Success: as Phase 2, plus Argon2i is fail-closed with no cap.
+
+## Rules
+
+- No `unsafe` in `.blood`; no new runtime-trapping `pub` constructors.
+- Never widen `Host`/`std.os.Libc`; use granular `std.sys.*`.
+- A leak in a fully constant-time part is fixed in `std/crypto/`, never
+  capped or suppressed. Caps are only for the data-dependent indexing
+  that is inherent to scrypt and Argon2d/Argon2id.
+- Update the `std/crypto/README.md` CI table as each phase lands; remove
+  the "in none of the gates" sentence incrementally.
+- Work on the `crypto/kdf-pbkdf2-ct-coverage-wt` branch in the
+  `blood-kdf` worktree, pushed to the `Arash-Afshar/blood` fork.
