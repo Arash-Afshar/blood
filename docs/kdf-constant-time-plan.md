@@ -42,6 +42,15 @@ passing yet.
   Done when: committed; no gate run required yet.
 - [ ] T3. Run ctgrind PBKDF2 suite; fix failures in `std/crypto/` or the
   harness. Done when: ctgrind passes with 0 Memcheck errors (34 suites).
+  BLOCKED (2026-12-26): Valgrind aborts at startup — missing `ld.so`
+  debuginfo (`memcmp` redirection). debuginfod.archlinux.org returns 503
+  for every artifact; glibc is `HoldPkg` in Omarchy's pacman configs, so
+  no channel update delivers `glibc-debug`. Do not bypass HoldPkg.
+  See T3b.
+- [ ] T3b. Retry debuginfod: `debuginfod-find debuginfo
+  /lib64/ld-linux-x86-64.so.2`, then verify `valgrind
+  --error-exitcode=99 /bin/true` exits 0. Done when: Valgrind starts
+  cleanly; then run T3. If still 503, leave T3/T3b unchecked and move on.
 - [ ] T4. Commit BINSEC PBKDF2 harness only (`tools/binsec/harness/pbkdf2.blood`,
   `tools/binsec/harness/main.blood`, `tools/binsec/targets.tsv`,
   `tools/binsec/scripts/pbkdf2_*.ini`). Done when: committed.
