@@ -101,9 +101,16 @@ tests.
 
 ### Phase 3 — Argon2
 
-- [ ] T21. Probe installed OpenSSL for Argon2 `kdfopt` names
+- [x] T21. Probe installed OpenSSL for Argon2 `kdfopt` names
   (memory/threads); record the result in the plan. Done when: committed
   note — either correct names or an explicit OpenSSL gap (no guessing).
+  OpenSSL 4.1.1 (`openssl kdf`): `ARGON2I` / `ARGON2D` / `ARGON2ID` accept
+  `memcost` (KiB), `iter`, `threads`, and `lanes`. Unknown (rejected):
+  `m_cost`, `mem`, `memory`, `t_cost`, `p`, `parallelism`. `threads:1`
+  matches omitting `threads`; `threads > 1` fails (`invalid thread pool
+  size ... available: 0`). `lanes:1` matches omit; `lanes:2` requires
+  `memcost >= 16`. Differential cases stay at `p = 1` (`threads`/`lanes`
+  omitted or `1`).
 - [ ] T22. Add BINSEC targets for compression function G, H₀, and H′.
   Done when: committed; targets validate.
 - [ ] T23. Run BINSEC on the Argon2 targets. Done when: all `secure`/`none`.
@@ -187,12 +194,12 @@ known-leaks.
 - ctgrind: Argon2i fully fail-closed at minimum params (`mem_kib=8·p`,
   `t=1`, `p=1`); Argon2d/Argon2id as capped known-leaks scoped to
   `fill_memory` indexing only.
-- OpenSSL differential: first determine the correct `kdfopt` names for
-  memory/threads on the installed OpenSSL build (probes against
-  `m_cost`, `mem`, `memory`, `t_cost`, `iter` were rejected or ignored).
-  If that cannot be established, fall back to RFC 9106 vectors only and
-  record the OpenSSL gap explicitly — do not guess parameter names in a
-  gating test.
+- OpenSSL differential: OpenSSL 4.1.1 `kdfopt` names are `memcost` (KiB),
+  `iter`, `threads`, and `lanes` on `ARGON2I` / `ARGON2D` / `ARGON2ID`.
+  `m_cost`, `mem`, `memory`, `t_cost`, `p`, and `parallelism` are unknown.
+  This host's OpenSSL thread pool reports `available: 0`, so `threads > 1`
+  fails; keep `p = 1` (omit `threads`/`lanes`, or set them to `1`). RFC
+  9106 vectors in `argon2_tests.blood` remain the arbiter.
 - Success: as Phase 2, plus Argon2i is fail-closed with no cap.
 
 ## Rules
