@@ -19,6 +19,94 @@ Out of scope: TLS, X.509, AEADs, curves, `pkg/*`, dudect, ARM dynamic
 coverage, and any function not listed above. `pkg/auth` (open PR #1110) is a
 consumer of these KDFs, not part of this plan.
 
+## Task list
+
+Work top to bottom. Each task is one commit (subject prefix `kdf:`), then
+tick its box in the same commit. A task is done only when its Done-when
+criterion holds; if a gate fails, fix `std/crypto/` (or the harness) in a
+follow-up commit for that task and tick only after it passes. Do not push
+unless explicitly asked. On resume, the first unchecked task is the next
+task — no other state is needed.
+
+State when this list was written: Phase 1 harness code is written but
+uncommitted in the working tree (ctgrind, BINSEC, `tools/openssl-diff/`).
+Tasks T2–T6 commit those slices one at a time; nothing has been verified
+passing yet.
+
+### Phase 1 — PBKDF2
+
+- [x] T1. Add this task list to the plan. Done when: this section is
+  committed.
+- [ ] T2. Commit ctgrind PBKDF2 harness only (`tools/ctgrind/harness/edges.blood`,
+  `tools/ctgrind/harness/main.blood`, `tools/ctgrind/src/main.blood`).
+  Done when: committed; no gate run required yet.
+- [ ] T3. Run ctgrind PBKDF2 suite; fix failures in `std/crypto/` or the
+  harness. Done when: ctgrind passes with 0 Memcheck errors (34 suites).
+- [ ] T4. Commit BINSEC PBKDF2 harness only (`tools/binsec/harness/pbkdf2.blood`,
+  `tools/binsec/harness/main.blood`, `tools/binsec/targets.tsv`,
+  `tools/binsec/scripts/pbkdf2_*.ini`). Done when: committed.
+- [ ] T5. Validate BINSEC targets/scripts and build the harness ELF.
+  Done when: `tools/binsec` validation passes and the harness builds.
+- [ ] T6. Run BINSEC/Rel on the 9 PBKDF2 targets. Done when: all rows are
+  `secure`/`none`; negative-control selftests still caught.
+- [ ] T7. Commit `tools/openssl-diff/` (tool only, no README yet).
+  Done when: committed.
+- [ ] T8. Add `tools/openssl-diff/README.md` (build/run from a disposable
+  workspace, OpenSSL skip behaviour). Done when: committed.
+- [ ] T9. Run `openssl-diff` against the installed OpenSSL. Done when: all
+  12 corpus cases byte-identical, or clean skip if OpenSSL/`kdf` absent.
+- [ ] T10. Run existing PBKDF2 RFC-vector tests. Done when: all pass.
+- [ ] T11. Update `std/crypto/README.md` CI table for PBKDF2 and remove
+  its "in none of the gates" sentence. Done when: committed.
+- [ ] T12. Phase 1 close-out: re-run T3, T6, T9, T10 in one pass.
+  Done when: all green; Phase 1 marked done in this section.
+
+### Phase 2 — scrypt
+
+- [ ] T13. Add BINSEC targets for the Salsa20/8 core and BlockMix.
+  Done when: committed; targets validate.
+- [ ] T14. Run BINSEC on the scrypt core targets. Done when: all
+  `secure`/`none`.
+- [ ] T15. Add ctgrind scrypt suite (minimum params + realistic set) with
+  the ROMix `V`-indexing cap scoped to that one taint context.
+  Done when: committed.
+- [ ] T16. Run ctgrind scrypt suite. Done when: passes with 0 Memcheck
+  errors; only the ROMix cap is tracked.
+- [ ] T17. Add scrypt to `tools/openssl-diff` (`SCRYPT` kdfopts).
+  Done when: committed.
+- [ ] T18. Run `openssl-diff` scrypt cases. Done when: byte-identical
+  (or clean skip).
+- [ ] T19. Update `std/crypto/README.md` CI table for scrypt and document
+  the accepted cache-timing channel. Done when: committed.
+- [ ] T20. Phase 2 close-out: re-run T14, T16, T18 in one pass.
+  Done when: all green.
+
+### Phase 3 — Argon2
+
+- [ ] T21. Probe installed OpenSSL for Argon2 `kdfopt` names
+  (memory/threads); record the result in the plan. Done when: committed
+  note — either correct names or an explicit OpenSSL gap (no guessing).
+- [ ] T22. Add BINSEC targets for compression function G, H₀, and H′.
+  Done when: committed; targets validate.
+- [ ] T23. Run BINSEC on the Argon2 targets. Done when: all `secure`/`none`.
+- [ ] T24. Add ctgrind Argon2i suite, fully fail-closed at minimum params
+  (`mem_kib=8·p`, `t=1`, `p=1`). Done when: committed.
+- [ ] T25. Run ctgrind Argon2i suite. Done when: passes, 0 Memcheck
+  errors, no cap.
+- [ ] T26. Add ctgrind Argon2d/Argon2id suites with the `fill_memory`
+  indexing cap scoped to that context only. Done when: committed.
+- [ ] T27. Run ctgrind Argon2d/Argon2id suites. Done when: passes;
+  only the `fill_memory` cap is tracked.
+- [ ] T28. Add Argon2 to `tools/openssl-diff` using the T21 result, or
+  fall back to RFC 9106 vectors only and record the gap. Done when:
+  committed.
+- [ ] T29. Run `openssl-diff` Argon2 cases (or RFC 9106 vectors).
+  Done when: byte-identical (or clean skip).
+- [ ] T30. Update `std/crypto/README.md` CI table for Argon2. Done when:
+  committed.
+- [ ] T31. Phase 3 close-out: re-run T23, T25, T27, T29 in one pass.
+  Done when: all green; plan marked complete.
+
 ## Verification layers (all three, per phase)
 
 1. **BINSEC/Rel** (`tools/binsec/`) — symbolic proof over the compiled ELF
