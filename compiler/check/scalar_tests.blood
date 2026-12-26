@@ -693,7 +693,7 @@ test "all unary operators propagate a diverging operand without emitting an op" 
     let never = ty(mut s, blood.TyNode.Never, fx_at(0))?
     let dead = v_dead(mut s, never, fx_e(0))
     for op in [std.meta.UnOp.Not, std.meta.UnOp.Neg, std.meta.UnOp.BitNot] {
-        let n = scalar_closed_unary(env, mut s, op, dead, fx_e(0), fx_e(0))?
+        let n = scalar_closed_unary(env, mut s, op, dead, fx_e(0), fx_e(0), Wiring {}, Option.None)?
         assert v_is_dead(s, n) && v_ty(s, n) == never
     }
     assert s.b.g.ops.rows.len() == 0

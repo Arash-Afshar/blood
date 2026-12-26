@@ -53,7 +53,7 @@ pub struct PendingCall { node: u32, req: Request, target: Target, args_cty: Vec<
 
 /// An operator reached while an operand was open: its operands ran already, and its own code goes
 /// into `gap` (in body `body`) once their types settle.
-pub struct PendingOp { node: u32, kind: PendingOpKind, reach: Wiring, gap: PendingGap, body: u32, blocked: Vec<u32> = [] }
+pub struct PendingOp { node: u32, kind: PendingOpKind, reach: Wiring, gap: PendingGap, body: u32, blocked: Vec<u32> = [], out_hint: Option<blood.TyId> = Option.None }
 
 /// What a deferred operator applies to: its operands' values, already checked.
 @derive(Copy)

@@ -202,6 +202,27 @@ pub fn v_unary(env: Env, mut s: State, op: std.meta.UnOp, operand: u32, ty: bloo
 @derive(Copy)
 pub enum OpFamily { Numeric, Order, Equality, Integer, Logical }
 
+/// Whether both closed operand types still take the built-in operator: ints/floats for
+/// numeric ops, ints for bitwise/shift. Named types, `bool`, and `str` go to trait dispatch.
+priv fn scalar_native_arith(types: blood.Types, t: blood.TyId, integer: bool) -> bool {
+    let cur = blood.ty_strip_view(types, t)
+    let i = blood.Ordinal.index(cur)
+    if i >= types.nodes.len() { return false }
+    let n = match types.nodes[i] {
+        blood.TyNode.Simd { lane, .. } => types.nodes[blood.Ordinal.index(lane)]
+        other => other
+    }
+    if integer { n is blood.TyNode.Int } else { n is blood.TyNode.Int || n is blood.TyNode.Float }
+}
+
+priv fn scalar_native_pair(types: blood.Types, f: OpFamily, lt: blood.TyId, rt: blood.TyId) -> bool {
+    match f {
+        OpFamily.Numeric => scalar_native_arith(types, lt, false) && scalar_native_arith(types, rt, false)
+        OpFamily.Integer => scalar_native_arith(types, lt, true) && scalar_native_arith(types, rt, true)
+        OpFamily.Order | OpFamily.Equality | OpFamily.Logical => false
+    }
+}
+
 pub fn scalar_family(op: std.meta.BinOp) -> OpFamily {
     match op {
         std.meta.BinOp.Add | std.meta.BinOp.Sub | std.meta.BinOp.Mul | std.meta.BinOp.Div | std.meta.BinOp.Rem => OpFamily.Numeric
@@ -588,14 +609,14 @@ pub fn scalar_binary(env: Env, mut s: State, r: Request, op: std.meta.BinOp, lhs
     if !node_open(mut s, second)? { second = refine_operand(env, mut s, second, two)? }
     let (one_side, two_side): (u32, u32) = if flip { (second, first) } else { (first, second) }
     let (left, right) = widen_unsigned_pair(env, mut s, op, one_side, two_side, r.expr)?
-    match scalar_closed_binary(env, mut s, op, left, right, r.expr, wiring_of(r, ImplNeed.All))? {
+    match scalar_closed_binary(env, mut s, op, left, right, r.expr, wiring_of(r, ImplNeed.All), hint)? {
         ClosedOp.Done { node } => node
         ClosedOp.Open { cty } => {
             let (n, gap) = if compares {
                 let boolean = ty(mut s, blood.TyNode.Bool, site(r.expr))?
                 v_gap_known(mut s, boolean, r.expr)?
             } else { v_pending_gap(mut s, cty, r.expr)? }
-            s.elab.pending_ops.push(PendingOp { node: n, kind: PendingOpKind.Binary { op, lhs: left, rhs: right }, reach: wiring_of(r, ImplNeed.All), gap, body: s.cur, blocked: s.elab.blocked.clone() })
+            s.elab.pending_ops.push(PendingOp { node: n, kind: PendingOpKind.Binary { op, lhs: left, rhs: right }, reach: wiring_of(r, ImplNeed.All), gap, body: s.cur, blocked: s.elab.blocked.clone(), out_hint: hint })
             n
         }
     }
@@ -606,9 +627,11 @@ pub enum ClosedOp { Done { node: u32 }, Open { cty: blood.TyId } }
 
 /// A binary operator's rule once its operands are written, eager or at the fixpoint: views and
 /// refinements read through, SIMD lane-wise, distinct same-element slice-like containers coerce to
-/// `[T]` for `==`/`!=`, else the operands' join types it (`Never` takes the other side), then the
-/// scalar op or its std.Eq/std.Ord call. `Open`: an operand is open, so defer.
-pub fn scalar_closed_binary(env: Env, mut s: State, op: std.meta.BinOp, lhs: u32, rhs: u32, origin: std.meta.Expr, reach: Wiring) -> ClosedOp fails { blood.Rejected, blood.Unsupported } {
+/// `[T]` for `==`/`!=`, else a user `impl` of an operator trait when neither side is a built-in
+/// number, else the operands' join types it (`Never` takes the other side), then the scalar op or
+/// its std.Eq/std.Ord call. `Open`: an operand is open, so defer. `out_hint` is only a preference
+/// for the trait's `Out`.
+pub fn scalar_closed_binary(env: Env, mut s: State, op: std.meta.BinOp, lhs: u32, rhs: u32, origin: std.meta.Expr, reach: Wiring, out_hint: Option<blood.TyId>) -> ClosedOp fails { blood.Rejected, blood.Unsupported } {
     let at = site(origin)
     let f = scalar_family(op)
     let left_at = if lhs.to_u64() < s.vals.len() { v_origin(s, lhs) } else { origin }
@@ -622,6 +645,11 @@ pub fn scalar_closed_binary(env: Env, mut s: State, op: std.meta.BinOp, lhs: u32
         }
         if f is OpFamily.Equality {
             if scalar_try_slice_eq(env, mut s, op, left, lt, right, rt, reach, at)? is Option.Some(node) {
+                return ClosedOp.Done { node }
+            }
+        }
+        if !scalar_native_pair(s.b.g.types, f, lt, rt) {
+            if op_call(env, mut s, op, left, right, lt, rt, out_hint, reach.clone(), origin)? is Option.Some(node) {
                 return ClosedOp.Done { node }
             }
         }
@@ -771,7 +799,8 @@ priv fn scalar_try_slice_eq(env: Env, mut s: State, op: std.meta.BinOp, lhs: u32
 }
 
 /// The rule a unary operator runs once its operand is written, eagerly or at the fixpoint.
-pub fn scalar_closed_unary(env: Env, mut s: State, op: std.meta.UnOp, operand: u32, read_at: std.meta.Expr, origin: std.meta.Expr) -> u32 fails { blood.Rejected, blood.Unsupported } {
+/// Built-in `bool`/`int`/`float` keep native `!`/`~`/`-`; otherwise an `impl` of `Not`/`BitNot`/`Neg`.
+pub fn scalar_closed_unary(env: Env, mut s: State, op: std.meta.UnOp, operand: u32, read_at: std.meta.Expr, origin: std.meta.Expr, reach: Wiring, out_hint: Option<blood.TyId>) -> u32 fails { blood.Rejected, blood.Unsupported } {
     let at = site(origin)
     let x = refine_operand(env, mut s, operand, read_at)?
     let t = known_ty(mut s, x, at)?
@@ -783,7 +812,10 @@ pub fn scalar_closed_unary(env: Env, mut s: State, op: std.meta.UnOp, operand: u
         std.meta.UnOp.BitNot => n is blood.TyNode.Int
         std.meta.UnOp.Neg => match n { blood.TyNode.Int { signed, .. } => signed, _ => n is blood.TyNode.Float }
     }
-    if !ok { fail reject(at, blood.Code.InvalidOperator, [scalar_arg(s.b.g.types, t)]) }
+    if !ok {
+        if unop_call(env, mut s, op, x, t, out_hint, reach, origin)? is Option.Some(node) { return node }
+        fail reject(at, blood.Code.InvalidOperator, [scalar_arg(s.b.g.types, t)])
+    }
     v_unary(env, mut s, op, x, t, origin)?
 }
 
@@ -947,8 +979,8 @@ pub fn scalar_finish_pending_op(env: Env, mut s: State, p: PendingOp) fails { bl
     let at = site(origin)
     let fill = v_resume(mut s, p.gap, p.body)?
     let root: u32 = match p.kind {
-        PendingOpKind.Unary { op, operand } => scalar_closed_unary(env, mut s, op, operand, origin, origin)?
-        PendingOpKind.Binary { op, lhs, rhs } => match scalar_closed_binary(env, mut s, op, lhs, rhs, origin, p.reach)? {
+        PendingOpKind.Unary { op, operand } => scalar_closed_unary(env, mut s, op, operand, origin, origin, p.reach, p.out_hint)?
+        PendingOpKind.Binary { op, lhs, rhs } => match scalar_closed_binary(env, mut s, op, lhs, rhs, origin, p.reach, p.out_hint)? {
             ClosedOp.Done { node } => node
             ClosedOp.Open { .. } => fail missing(at, blood.Construct.Malformed)
         }
@@ -2912,10 +2944,10 @@ pub fn scalar(env: Env, mut s: State, r: Request) -> u32 fails { blood.Rejected,
             let xt = node_ty(mut s, x)?
             if ty_open(mut s, xt) {
                 let (n, gap) = v_pending_gap(mut s, xt, r.expr)?
-                s.elab.pending_ops.push(PendingOp { node: n, kind: PendingOpKind.Unary { op, operand: x }, reach: wiring_of(r, ImplNeed.All), gap, body: s.cur, blocked: s.elab.blocked.clone() })
+                s.elab.pending_ops.push(PendingOp { node: n, kind: PendingOpKind.Unary { op, operand: x }, reach: wiring_of(r, ImplNeed.All), gap, body: s.cur, blocked: s.elab.blocked.clone(), out_hint: hint })
                 return n
             }
-            scalar_closed_unary(env, mut s, op, x, operand, r.expr)?
+            scalar_closed_unary(env, mut s, op, x, operand, r.expr, wiring_of(r, ImplNeed.All), hint)?
         }
         std.meta.ExprNode.Binary { op: std.meta.BinOp.And, lhs, rhs } => condition_and(env, mut s, r, lhs, rhs)?
         std.meta.ExprNode.Binary { op: std.meta.BinOp.Or, lhs, rhs } => condition_or(env, mut s, r, lhs, rhs)?
