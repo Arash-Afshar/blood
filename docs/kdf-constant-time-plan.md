@@ -51,7 +51,7 @@ passing yet.
   /lib64/ld-linux-x86-64.so.2`, then verify `valgrind
   --error-exitcode=99 /bin/true` exits 0. Done when: Valgrind starts
   cleanly; then run T3. If still 503, leave T3/T3b unchecked and move on.
-- [ ] T4. Commit BINSEC PBKDF2 harness only (`tools/binsec/harness/pbkdf2.blood`,
+- [x] T4. Commit BINSEC PBKDF2 harness only (`tools/binsec/harness/pbkdf2.blood`,
   `tools/binsec/harness/main.blood`, `tools/binsec/targets.tsv`,
   `tools/binsec/scripts/pbkdf2_*.ini`). Done when: committed.
 - [ ] T5. Validate BINSEC targets/scripts and build the harness ELF.
